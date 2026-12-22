@@ -267,3 +267,20 @@ export const orderItems = pgTable(
     index("order_items_order_idx").on(t.orderId),
   ]
 );
+
+// ---------------------------------------------------------------------------
+// rate_limits  (for serverless: DB-backed rate limiting)
+// ---------------------------------------------------------------------------
+
+export const rateLimits = pgTable(
+  "rate_limits",
+  {
+    id: text("id").primaryKey(),
+    key: text("key").notNull(), // "login:ip:1.2.3.4", "signup:email:test@ex.com", "eval:ip:1.2.3.4"
+    count: integer("count").notNull().default(1),
+    resetAt: timestamp("reset_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    index("rate_limits_key_reset_idx").on(t.key, t.resetAt),
+  ]
+);

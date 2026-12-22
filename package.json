@@ -15,6 +15,8 @@
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",
+    "better-sqlite3": "^13.2.0",
+    "crypto-js": "^4.2.0",
     "drizzle-orm": "^0.45.4",
     "next": "16.5.3",
     "pg": "^8.23.1",
@@ -23,6 +25,7 @@
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
+    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^20",
     "@types/pg": "^8.23.1",
     "@types/react": "^19",

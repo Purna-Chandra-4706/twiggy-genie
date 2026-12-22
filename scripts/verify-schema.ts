@@ -39,7 +39,7 @@ async function main() {
     "order_items",
   ];
   
-  tables.forEach((t: { table_name: string }) => {
+  (tables as Array<{ table_name: string }>).forEach((t) => {
     const exists = expectedTables.includes(t.table_name);
     console.log(`  ${exists ? "✓" : "✗"} ${t.table_name}`);
   });
@@ -59,20 +59,23 @@ async function main() {
     "veg_type",
   ];
   
-  enums.forEach((e: { typname: string }) => {
+  (enums as Array<{ typname: string }>).forEach((e) => {
     const exists = expectedEnums.includes(e.typname);
     console.log(`  ${exists ? "✓" : "✗"} ${e.typname}`);
   });
 
   // ---- Sample rows -----
   console.log("\nData counts:");
-  const [rCount] = await neonSql`SELECT COUNT(*) as count FROM restaurants`;
-  const [dCount] = await neonSql`SELECT COUNT(*) as count FROM dishes`;
+  const rcounts = await neonSql`SELECT COUNT(*) as count FROM restaurants`;
+  const dcounts = await neonSql`SELECT COUNT(*) as count FROM dishes`;
+  
+  const rCount = (rcounts as Array<{ count: string }>)[0];
+  const dCount = (dcounts as Array<{ count: string }>)[0];
   
   console.log(`  restaurants: ${rCount.count} / 120`);
   console.log(`  dishes:      ${dCount.count} / 3000`);
 
-  if (tables.length === expectedTables.length && rCount.count === 120 && dCount.count === 3000) {
+  if (tables.length === expectedTables.length && parseInt(rCount.count) === 120 && parseInt(dCount.count) === 3000) {
     console.log("\n✅ Schema verification passed!");
   } else {
     console.log("\n⚠️  Some tables or data are missing.");
