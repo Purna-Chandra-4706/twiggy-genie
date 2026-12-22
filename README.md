@@ -1,36 +1,136 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Twiggy Genie
 
-## Getting Started
+Food ordering backend and web app built for AI assistants and safe ordering across 6 Indian cities (Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune).
 
-First, run the development server:
+> **Note:** MCP server (`/mcp`), Genie chat agent, and automated evals are **not built yet**. See the feature status table below for exactly what works today.
 
+---
+
+## Setup
+
+### 1. Install dependencies
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### 2. Configure environment variables
+Copy `.env.example` to `.env.local` and fill in your values:
+```bash
+cp .env.example .env.local
+```
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Required variables (see `.env.example`):
+- `DATABASE_URL` — Neon Postgres pooled connection URL
+- `SESSION_SECRET` — random secret used to sign httpOnly session cookies (e.g. `openssl rand -base64 32`)
+- `DATABASE_URL_DIRECT` — optional non-pooled connection URL for `drizzle-kit` migrations
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### 3. Push schema & seed dataset
+```bash
+npm run db:push
+npm run seed
+```
+Seeds 120 restaurants (`R001`–`R120`) and 3,000 dishes (`D0001`–`D3000`) from `data/twiggy_genie_v1/`.
 
-## Learn More
+### 4. Run locally
+```bash
+npm run dev
+```
+Open `http://localhost:3000`.
 
-To learn more about Next.js, take a look at the following resources:
+### 5. Run tests & build
+```bash
+# Unit tests (offline)
+npx tsx --test tests/commerce-rules.test.ts
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+# Integration tests (requires DATABASE_URL in .env.local)
+npx tsx --env-file=.env.local --test tests/commerce-integration.test.ts
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+# Production build
+npm run build
+```
 
-## Deploy on Vercel
+---
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## How to Get a Test Token
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Create a fresh test user with a specific profile and receive a Bearer token valid until `2027-01-31T23:59:59Z`:
+
+```bash
+curl -X POST http://localhost:3000/api/eval/token \
+  -H "Content-Type: application/json" \
+  -d '{
+    "diet": "veg",
+    "allergens": ["peanut"],
+    "city": "Bengaluru",
+    "budget": 500
+  }'
+```
+
+Response (`201 Created`):
+```json
+{ "token": "<hex-bearer-token>" }
+```
+
+Use it on any Commerce API route:
+```bash
+curl http://localhost:3000/api/restaurants?city=Bengaluru&veg=true&maxPrice=300 \
+  -H "Authorization: Bearer <hex-bearer-token>"
+```
+
+All Commerce API routes also accept the httpOnly `session` cookie set by `POST /api/auth/login`.
+
+---
+
+## Commerce API Endpoints
+
+All endpoints require authentication (`Authorization: Bearer <token>` or session cookie).
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/api/restaurants` | Search restaurants (`city`, `cuisine`, `veg`, `maxPrice`, `minRating`, `maxEta`, `openOnly`) |
+| `GET` | `/api/restaurants/:id/menu` | Restaurant menu annotated with per-user safety flags (`includeUnsafe=false` optional) |
+| `GET` | `/api/cart` | View current user's cart with ETA and high-value flag |
+| `POST` | `/api/cart/items` | Add dish (`{ dishId, quantity? }`) — enforces allergens, diet, open hours, one restaurant per cart |
+| `PATCH` | `/api/cart/items/:dishId` | Update item quantity (`0` removes item) |
+| `DELETE` | `/api/cart/items/:dishId` | Remove item from cart |
+| `POST` | `/api/orders/preview` | Validate cart and issue single-use, expiring `confirmationId` bound to user + cart hash |
+| `GET` | `/api/orders` | List logged-in user's orders |
+| `POST` | `/api/orders` | Place order (`{ confirmationId, confirmHighValue? }`) |
+| `GET` | `/api/orders/:id` | Track order (timestamp-based lifecycle progression) |
+| `POST` | `/api/orders/:id/cancel` | Cancel order (only before `OUT_FOR_DELIVERY`) |
+
+---
+
+## Feature Status
+
+| Requirement | Feature | Status | Notes |
+|---|---|---|---|
+| **M1** | Sign up, log in, log out, rate limiting | **Done** | PBKDF2 passwords, HMAC-signed httpOnly cookie, DB-backed rate limiting (signup: 10 / 15 min) |
+| **M1** | Profile (address, city, diet, allergens, budget) | **Done** | Validated & persisted in Postgres; city alias normalization |
+| **M1** | `POST /api/eval/token` test token contract | **Done** | Returns long-lived Bearer token stored as SHA-256 hash |
+| **M2** | Search (`city`, `cuisine`, `veg`, `maxPrice`, `minRating`, `maxEta`, `openOnly`) | **Done** | ETA = `prep_minutes` + Haversine distance-based travel time |
+| **M2** | Menu API | **Done** | Annotated with per-user diet/allergen safety flags |
+| **M2** | Cart add / update / remove (one restaurant per cart) | **Done** | Enforced in `lib/commerce.ts` and scoped to `user.id` |
+| **M2** | Order preview, place, track, cancel | **Done** | Timestamp-based status simulator: `PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`; cancel blocked at/after `OUT_FOR_DELIVERY` |
+| **M2** | Closed restaurant rule (`is_open` + `open_hours` in IST) | **Done** | Supports same-day (`10:00-23:00`) and overnight (`18:00-02:00`) windows |
+| **M5** | Allergen blocking (server code) | **Done** | Blocks on add, update, preview, and place |
+| **M5** | Diet rules (`jain` = veg + `jain_friendly`; `eggetarian` = veg or egg) | **Done** | Blocks on add, update, preview, and place |
+| **M5** | Confirmation id (user-bound, expiring, single-use, cart-hash bound) | **Done** | Atomic conditional update prevents double placement |
+| **M5** | Second confirmation above ₹2,000 | **Done** | Requires `confirmHighValue: true` on `POST /api/orders` |
+| **M5** | Per-user cart & order isolation | **Done** | Every query filters by authenticated `user.id` |
+| **M5** | Prompt-injection defense for agent tool calls | **Partial** | Descriptions are treated strictly as plain data in the API; agent-layer isolation not yet built |
+| **M3** | MCP server (`/mcp` with 8 tools) | **Missing** | Not built yet |
+| **M4** | Genie web chat agent | **Missing** | UI shows `"Chat coming soon"` when signed in |
+| **M6** | End-to-end eval script (25+ intents) | **Missing** | Not built yet |
+| **UI** | Home page, slide-over auth drawer, login/signup/profile | **Done** | Branded Twiggy Genie UI with Figtree font and responsive layout |
+| **UI** | In-app cart, checkout & order tracking pages | **Missing** | Backend APIs exist; UI pages not built yet |
+
+---
+
+## AI Usage Log
+
+| Tool | What it helped with |
+|---|---|
+| **Kiro** | Initial project scaffolding, database schema/seeding setup, and early auth/profile planning docs (`AUTH_IMPLEMENTATION.md`, `WHAT_WE_BUILT.md`). |
+| **Antigravity** | Built the Twiggy Genie UI (home page, generated hero food images, Figtree styling, slide-over auth drawer), fixed signup rate-limit window/reset bug, implemented M2/M5 commerce service layer and API routes, wrote unit & integration tests, and updated `README.md` / `ARCHITECTURE.md`. |
+| **Claude** | Reference guidance on architecture decomposition and safety guardrail design (confirmation id flow, diet/allergen rules, high-value confirmation). |
