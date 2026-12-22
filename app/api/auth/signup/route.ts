@@ -15,7 +15,7 @@ import { randomBytes } from "crypto";
 
 const SIGNUP_RATE_LIMIT = {
   maxRequests: 10,
-  windowSeconds: 3600, // 1 hour
+  windowSeconds: 900, // 15 minutes
   keyPrefix: "signup",
 };
 

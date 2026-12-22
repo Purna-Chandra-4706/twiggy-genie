@@ -6,7 +6,7 @@
  */
 
 import { db, rateLimits } from "@/db";
-import { eq, and, gt } from "drizzle-orm";
+import { eq, and, gt, lte, desc } from "drizzle-orm";
 import { randomBytes } from "crypto";
 
 export interface RateLimitConfig {
@@ -24,7 +24,17 @@ export async function checkRateLimit(
   const resetAt = new Date(now.getTime() + config.windowSeconds * 1000);
 
   try {
-    // Find existing rate limit record
+    // Delete expired records for this key so windows reset cleanly
+    await db
+      .delete(rateLimits)
+      .where(
+        and(
+          eq(rateLimits.key, key),
+          lte(rateLimits.resetAt, now)
+        )
+      );
+
+    // Find existing active rate limit record
     const existing = await db
       .select()
       .from(rateLimits)
@@ -34,6 +44,7 @@ export async function checkRateLimit(
           gt(rateLimits.resetAt, now) // Not yet expired
         )
       )
+      .orderBy(desc(rateLimits.resetAt))
       .limit(1);
 
     if (existing.length === 0) {
@@ -103,10 +114,5 @@ export async function cleanupExpiredRateLimits() {
   const now = new Date();
   await db
     .delete(rateLimits)
-    .where(
-      and(
-        // resetAt is in the past AND count is not huge (avoid false positives)
-        // This is a soft cleanup; exact timing doesn't matter
-      )
-    );
+    .where(lte(rateLimits.resetAt, now));
 }
