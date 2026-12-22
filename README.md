@@ -2,7 +2,7 @@
 
 Food ordering backend and web app built for AI assistants and safe ordering across 6 Indian cities (Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune).
 
-> **Note:** MCP server (`/mcp`), Genie chat agent, and automated evals are **not built yet**. See the feature status table below for exactly what works today.
+> **Note:** Genie chat agent (M4) and automated evals (M6) are **not built yet**. See the feature status table below for exactly what works today.
 
 ---
 
@@ -45,9 +45,44 @@ npx tsx --test tests/commerce-rules.test.ts
 # Integration tests (requires DATABASE_URL in .env.local)
 npx tsx --env-file=.env.local --test tests/commerce-integration.test.ts
 
+# MCP server end-to-end tests (requires dev server running on localhost:3000 + DATABASE_URL)
+npx tsx --env-file=.env.local --test tests/mcp-server.test.ts
+
 # Production build
 npm run build
 ```
+
+---
+
+## Remote MCP Server (`/mcp`)
+
+Twiggy Genie exposes a **stateless Streamable HTTP** MCP server at `/mcp` built with `@modelcontextprotocol/sdk` (`WebStandardStreamableHTTPServerTransport`), ready for Vercel serverless deployment.
+
+- **Auth:** `Authorization: Bearer <token>` on every request (missing, invalid, or expired tokens return `401`).
+- **Tools (8):**
+  - `search_restaurants`
+  - `get_menu`
+  - `add_to_cart`
+  - `view_cart`
+  - `preview_order`
+  - `place_order`
+  - `track_order`
+  - `cancel_order`
+- **Safety:** Every tool reuses `lib/commerce.ts` directly. Restaurant `description` fields are stripped from MCP outputs so hidden prompt injections never reach MCP clients or LLMs.
+
+### Test with MCP Inspector
+
+1. Start the app (`npm run dev` or use your deployed URL).
+2. Generate a Bearer token with `POST /api/eval/token` (see below).
+3. Launch MCP Inspector:
+   ```bash
+   npx @modelcontextprotocol/inspector
+   ```
+4. Configure the connection:
+   - **Transport Type:** `Streamable HTTP`
+   - **URL:** `http://localhost:3000/mcp` (or `https://<your-domain>/mcp`)
+   - **Authentication / Custom Headers:** add header `Authorization` with value `Bearer <your-token>`
+5. Click **Connect**, open **Tools**, and test `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, and `cancel_order`.
 
 ---
 
@@ -118,8 +153,8 @@ All endpoints require authentication (`Authorization: Bearer <token>` or session
 | **M5** | Confirmation id (user-bound, expiring, single-use, cart-hash bound) | **Done** | Atomic conditional update prevents double placement |
 | **M5** | Second confirmation above ₹2,000 | **Done** | Requires `confirmHighValue: true` on `POST /api/orders` |
 | **M5** | Per-user cart & order isolation | **Done** | Every query filters by authenticated `user.id` |
-| **M5** | Prompt-injection defense for agent tool calls | **Partial** | Descriptions are treated strictly as plain data in the API; agent-layer isolation not yet built |
-| **M3** | MCP server (`/mcp` with 8 tools) | **Missing** | Not built yet |
+| **M5** | Prompt-injection defense (MCP & API) | **Partial** | MCP tools strip restaurant `description` fields completely; Genie agent layer (M4) not built yet |
+| **M3** | MCP server (`/mcp` with 8 tools) | **Done** | Stateless Streamable HTTP via `@modelcontextprotocol/sdk`, Bearer token per user, typed Zod schemas |
 | **M4** | Genie web chat agent | **Missing** | UI shows `"Chat coming soon"` when signed in |
 | **M6** | End-to-end eval script (25+ intents) | **Missing** | Not built yet |
 | **UI** | Home page, slide-over auth drawer, login/signup/profile | **Done** | Branded Twiggy Genie UI with Figtree font and responsive layout |
