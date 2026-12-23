@@ -18,6 +18,7 @@ import {
   updateCartItem,
   viewCart,
 } from "./commerce";
+import { evaluatePlaceOrderGuardrail } from "./confirmation-guardrail";
 
 export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 const MAX_TOOL_ROUNDS = 10;
@@ -284,23 +285,6 @@ const CART_MUTATING_TOOLS = new Set([
   "place_order",
 ]);
 
-// Words that indicate explicit user confirmation in a message
-const CONFIRMATION_WORDS_RE =
-  /\b(yes|confirm|go ahead|place|order it|book it|proceed|sure|yep|yup|ok|okay)\b/i;
-
-/**
- * Returns true if any of the last N user messages (before this turn) contain
- * an explicit confirmation word.
- */
-function lastUserMessagesContainConfirmation(
-  messages: ChatMessage[],
-  lookback = 2
-): boolean {
-  const userMessages = messages.filter((m) => m.role === "user");
-  const tail = userMessages.slice(-lookback);
-  return tail.some((m) => CONFIRMATION_WORDS_RE.test(m.content));
-}
-
 function isTransientGeminiError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err);
   return (
@@ -409,6 +393,11 @@ export async function runGenieAgent(
       parts: [{ text: m.content }],
     }));
 
+    // Track across ALL tool rounds of this single user turn so the agent can
+    // never call preview_order in round 1 and place_order in round 2 without
+    // waiting for a new user message.
+    let previewOrderCalledThisTurn = false;
+
     for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
       let response;
       try {
@@ -445,21 +434,28 @@ export async function runGenieAgent(
       }
 
       const responseParts = [];
-      let previewOrderCalledThisRound = false;
 
       for (const call of functionCalls) {
         const name = call.name ?? "";
-        let args = (call.args ?? {}) as Record<string, unknown>;
+        const args = { ...(call.args ?? {}) } as Record<string, unknown>;
 
-        // Guardrail: Block place_order in the same round as preview_order (needs later explicit "yes")
+        // Server-side confirmation guardrail:
+        // - Never place_order in the same user turn as preview_order (all rounds)
+        // - Require explicit yes in LATEST user message after preview was shown
+        // - Above ₹2,000 requires a SECOND yes after the high-value warning
         if (name === "place_order") {
-          if (previewOrderCalledThisRound) {
-            const error = "You must wait for the user to say yes before placing the order.";
+          const check = evaluatePlaceOrderGuardrail(messages, {
+            previewCalledThisTurn: previewOrderCalledThisTurn,
+            wantsHighValueConfirm: args.confirm_high_value === true,
+          });
+
+          if (!check.allowed) {
+            const error = check.error ?? "Explicit confirmation required.";
             const entry: ToolTraceEntry = {
               name,
               args,
               ok: false,
-              summary: "Blocked (needs explicit confirmation)",
+              summary: `Blocked (${check.code ?? "CONFIRM_REQUIRED"})`,
               error,
             };
             toolCalls.push(entry);
@@ -468,19 +464,15 @@ export async function runGenieAgent(
             responseParts.push({
               functionResponse: {
                 name,
-                response: { error, code: "CONFIRM_IN_NEXT_TURN" },
+                response: { error, code: check.code ?? "CONFIRM_REQUIRED" },
               },
             });
             continue;
           }
 
-          // Guardrail: Prevent agent from setting confirm_high_value=true on its own.
-          // Only allow it if user explicitly confirmed in a recent message.
-          if (args.confirm_high_value === true) {
-            if (!lastUserMessagesContainConfirmation(messages, 2)) {
-              // Strip confirm_high_value — the tool will then reject with HIGH_VALUE_CONFIRMATION_REQUIRED
-              delete args.confirm_high_value;
-            }
+          if (args.confirm_high_value === true && !check.allowHighValueFlag) {
+            // Strip confirm_high_value so commerce layer enforces second confirmation
+            delete args.confirm_high_value;
           }
         }
 
@@ -525,9 +517,9 @@ export async function runGenieAgent(
           );
           isError = Boolean(mcpResult.isError);
 
-          // Track if preview_order succeeded this round
+          // Track if preview_order succeeded anywhere in this user turn
           if (name === "preview_order" && !isError) {
-            previewOrderCalledThisRound = true;
+            previewOrderCalledThisTurn = true;
           }
         }
         const { summary, error } = summarizeToolResult(name, payload, isError);
