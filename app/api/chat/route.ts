@@ -7,7 +7,7 @@
  *   - tool_result { entry: { name, args, ok, summary, error? } }
  *   - cart        { cart }
  *   - text        { text }
- *   - done        { reply, toolCalls, latencyMs, model, inputTokens, outputTokens }
+ *   - done        { reply, toolCalls, latencyMs, model, inputTokens, outputTokens, detectedAllergens }
  *   - error       { error }
  */
 
@@ -15,6 +15,100 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/get-auth-user";
 import { runGenieAgent, type ChatMessage } from "@/lib/genie-agent";
 import { normalizeCity } from "@/lib/profile";
+
+// ---------------------------------------------------------------------------
+// Allergen detection: scan conversation text for mentions
+// ---------------------------------------------------------------------------
+
+const ALLERGEN_VARIANTS: Record<string, string> = {
+  peanuts: "peanut",
+  peanut: "peanut",
+  groundnut: "peanut",
+  groundnuts: "peanut",
+  milk: "dairy",
+  lactose: "dairy",
+  cheese: "dairy",
+  butter: "dairy",
+  dairy: "dairy",
+  wheat: "gluten",
+  bread: "gluten",
+  flour: "gluten",
+  maida: "gluten",
+  atta: "gluten",
+  gluten: "gluten",
+  nuts: "tree_nut",
+  cashew: "tree_nut",
+  cashews: "tree_nut",
+  almond: "tree_nut",
+  almonds: "tree_nut",
+  pistachio: "tree_nut",
+  pistachios: "tree_nut",
+  walnut: "tree_nut",
+  walnuts: "tree_nut",
+  hazelnut: "tree_nut",
+  hazelnuts: "tree_nut",
+  tree_nut: "tree_nut",
+  egg: "egg",
+  eggs: "egg",
+  soy: "soy",
+  tofu: "soy",
+  soya: "soy",
+  prawn: "shellfish",
+  prawns: "shellfish",
+  crab: "shellfish",
+  lobster: "shellfish",
+  shrimp: "shellfish",
+  seafood: "shellfish",
+  shellfish: "shellfish",
+};
+
+// Allergen trigger phrases — only detect when user expresses concern, not just mentions
+const ALLERGEN_CONCERN_RE =
+  /(?:allergic|allergy|allergen|intolerant|intolerance|can(?:'t| not)\s+(?:eat|have|take)|avoid|no\s+)[\s\w,]+/gi;
+
+function detectAllergensInText(text: string): Set<string> {
+  const found = new Set<string>();
+  const lower = text.toLowerCase();
+
+  // Check for concern phrases
+  const matches = lower.match(ALLERGEN_CONCERN_RE) ?? [];
+  for (const match of matches) {
+    for (const [variant, canonical] of Object.entries(ALLERGEN_VARIANTS)) {
+      // Use word-boundary check to avoid partial matches
+      const wordRe = new RegExp(`\\b${variant}\\b`);
+      if (wordRe.test(match)) {
+        found.add(canonical);
+      }
+    }
+  }
+
+  // Also scan for direct explicit phrases: "I'm allergic to X"
+  const explicitRe =
+    /(?:i(?:'m|\s+am)\s+allergic\s+to|i\s+have\s+(?:a[n]?\s+)?allergy\s+to|i\s+can(?:'t| not)\s+(?:eat|have)\s+)\s*([\w\s,]+)/gi;
+  let m: RegExpExecArray | null;
+  while ((m = explicitRe.exec(lower)) !== null) {
+    const phrase = m[1];
+    for (const [variant, canonical] of Object.entries(ALLERGEN_VARIANTS)) {
+      const wordRe = new RegExp(`\\b${variant}\\b`);
+      if (wordRe.test(phrase)) {
+        found.add(canonical);
+      }
+    }
+  }
+
+  return found;
+}
+
+function detectAllergensInHistory(messages: ChatMessage[]): string[] {
+  const found = new Set<string>();
+  for (const msg of messages) {
+    if (msg.role === "user") {
+      const detected = detectAllergensInText(msg.content);
+      detected.forEach((a) => found.add(a));
+    }
+  }
+  return [...found];
+}
 
 export async function POST(req: NextRequest) {
   const { user, error } = await getAuthenticatedUser(req);
@@ -73,6 +167,17 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  // Detect allergens mentioned in conversation and merge session-scoped into user object.
+  // This does NOT save to DB — the merge is in-memory for this request only.
+  const detectedInChat = detectAllergensInHistory(messages);
+  const savedAllergens = new Set(user.allergens.map((a) => a.toLowerCase()));
+  const newlyDetected = detectedInChat.filter((a) => !savedAllergens.has(a));
+  const mergedAllergens = [...new Set([...user.allergens, ...detectedInChat])];
+  const effectiveUser =
+    mergedAllergens.length !== user.allergens.length
+      ? { ...user, allergens: mergedAllergens }
+      : user;
+
   const encoder = new TextEncoder();
 
   const stream = new ReadableStream({
@@ -86,9 +191,16 @@ export async function POST(req: NextRequest) {
       };
 
       try {
-        await runGenieAgent(user, messages, {
+        await runGenieAgent(effectiveUser, messages, {
           selectedCity,
-          onEvent: (event) => send(event),
+          onEvent: (event) => {
+            // Attach detectedAllergens to the done event so the UI can show a save banner
+            if (event.type === "done" && newlyDetected.length > 0) {
+              send({ ...event, detectedAllergens: newlyDetected });
+            } else {
+              send(event);
+            }
+          },
         });
       } catch (err) {
         const message =

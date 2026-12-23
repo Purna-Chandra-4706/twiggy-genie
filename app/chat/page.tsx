@@ -164,6 +164,8 @@ function ChatContent() {
   const [cutleryNeeded, setCutleryNeeded] = useState(false);
   const [showCookingNote, setShowCookingNote] = useState(false);
   const [cookingNote, setCookingNote] = useState("");
+  // Chat-detected allergens banner
+  const [detectedAllergensBanner, setDetectedAllergensBanner] = useState<string[]>([]);
 
   const loadCart = useCallback(async () => {
     try {
@@ -188,6 +190,17 @@ function ChatContent() {
           return;
         }
         const profile = await res.json();
+
+        // Check profile completeness — redirect to setup if incomplete (browser users only)
+        const completeRes = await fetch("/api/profile/complete", { cache: "no-store" });
+        if (completeRes.ok) {
+          const { complete } = await completeRes.json();
+          if (!complete) {
+            router.push("/setup?from=chat");
+            return;
+          }
+        }
+
         setProfileSummary({
           diet: profile.diet,
           allergens: profile.allergens || [],
@@ -206,7 +219,7 @@ function ChatContent() {
     return () => {
       active = false;
     };
-  }, [loadCart]);
+  }, [loadCart, router]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -349,6 +362,16 @@ function ChatContent() {
                     : m
                 )
               );
+              // Show allergen banner if new allergens were detected
+              if (Array.isArray(event.detectedAllergens) && (event.detectedAllergens as unknown[]).length > 0) {
+                const savedAllergens = new Set(profileSummary?.allergens ?? []);
+                const newOnes = (event.detectedAllergens as string[]).filter(
+                  (a) => !savedAllergens.has(a)
+                );
+                if (newOnes.length > 0) {
+                  setDetectedAllergensBanner(newOnes);
+                }
+              }
             }
           }
         }
@@ -560,6 +583,43 @@ function ChatContent() {
                 <span className="px-2.5 py-1 rounded-full bg-neutral-200 text-neutral-800">
                   Budget ₹{profileSummary.budget}
                 </span>
+              </div>
+            )}
+
+            {/* Detected allergens banner */}
+            {detectedAllergensBanner.length > 0 && (
+              <div className="px-5 py-3 border-b border-amber-200 bg-amber-50 flex flex-wrap items-start gap-2 text-xs text-amber-900">
+                <span>
+                  🛡️ Allergen(s) <strong>{detectedAllergensBanner.join(", ")}</strong> detected
+                  in this chat — enforced this session.
+                  Chat cannot remove saved profile allergens — edit your profile to do that.
+                </span>
+                <div className="flex items-center gap-2 ml-auto">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const savedAllergens = profileSummary?.allergens ?? [];
+                      const merged = [...new Set([...savedAllergens, ...detectedAllergensBanner])];
+                      await fetch("/api/profile", {
+                        method: "PUT",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ allergens: merged }),
+                      });
+                      setDetectedAllergensBanner([]);
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-amber-200 hover:bg-amber-300 text-amber-900 font-semibold transition cursor-pointer"
+                  >
+                    Save to profile
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDetectedAllergensBanner([])}
+                    className="text-amber-700 hover:text-amber-950 font-bold cursor-pointer"
+                    aria-label="Dismiss banner"
+                  >
+                    ×
+                  </button>
+                </div>
               </div>
             )}
 

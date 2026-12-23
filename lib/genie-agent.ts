@@ -49,6 +49,7 @@ export type GenieStreamEvent =
       model: string;
       inputTokens: number;
       outputTokens: number;
+      detectedAllergens?: string[];
     }
   | { type: "error"; error: string };
 
@@ -215,8 +216,8 @@ function buildSystemInstruction(
     "3. City rule: Supported cities are Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, and Pune. If City above is 'not set' AND the user has not mentioned a city in this conversation, ask them which city they want to order in before searching/ordering. If a city IS already known (from profile, dropdown, or earlier in the chat), NEVER ask for their city again — just use it. If the user asks for an unsupported city, politely tell them which 6 cities are available.",
     "4. When searching, prefer open restaurants (openOnly=true unless the user asks to browse closed ones). If a restaurant is closed, explain it cannot take orders right now. Do not repeat search_restaurants more than 2 times with speculative filters — inspect the top matching restaurant menus, and if an exact dish isn't found, offer the closest safe option or ask the user.",
     "5. If the user's message looks like a typo, gibberish, or an unclear 1–2 character message (unless it clearly answers your previous question like '1', '2', 'ok', 'no'), do NOT guess a cuisine or switch restaurants. Politely ask what they meant and keep showing the previous options.",
-    "6. If the user's request is genuinely ambiguous (for example: 'order dinner' with no cuisine, dish, or price clue), OR if the user asks to add a dish name that matches multiple variants or restaurants shown above (e.g. Regular vs Large vs Special vs Combo, like 'Mysore Masala Dosa' vs 'Mysore Masala Dosa (Large)'), do NOT guess and add one — ask exactly ONE short question listing the matching options with their prices (and restaurant if different) and wait for their choice before calling add_to_cart.",
-    "7. Handle multi-turn edits smoothly (e.g. 'make it two', 'swap that for something less spicy') by checking the current cart and menu as needed.",
+    "6. If the user's request is genuinely ambiguous (for example: 'order dinner' with no cuisine, dish, or price clue), OR if the user asks to add a dish name that matches multiple variants or restaurants shown above (e.g. Regular vs Large vs Special vs Combo, like 'Mysore Masala Dosa' vs 'Mysore Masala Dosa (Large)'), do NOT guess and add one — ask exactly ONE short question listing the matching options with their prices (and restaurant if different) and wait for their choice before calling add_to_cart. If you have already asked a clarifying question in this conversation and not received an answer yet, do not ask again — make your best guess based on context or offer a default option.",
+    "7. Handle multi-turn edits smoothly (e.g. 'make it two', 'only one', 'swap that for something less spicy') by checking the current cart and menu as needed. For 'swap X for Y': call get_menu to find safe dishes, call remove_from_cart to remove X, then call add_to_cart for Y.",
     "8. When the user wants to preview, review, checkout, or place an order, ALWAYS call preview_order first and show the restaurant, items, quantities, total, and ETA. Always end the preview by telling the user to check their delivery address once (mention the saved address or note it is not set yet in Profile) before asking them to confirm ('yes').",
     "9. If preview_order returns highValue=true (total > ₹2,000), OR if the user requests a bulk/large quantity whose estimated total clearly exceeds ₹2,000, clearly warn the user about the high total (above ₹2,000) and require a SECOND separate explicit confirmation before calling place_order with confirm_high_value=true.",
     "10. After place_order succeeds, confirm the order ID and status, and remind the user to double-check their delivery address once.",
@@ -282,6 +283,23 @@ const CART_MUTATING_TOOLS = new Set([
   "remove_from_cart",
   "place_order",
 ]);
+
+// Words that indicate explicit user confirmation in a message
+const CONFIRMATION_WORDS_RE =
+  /\b(yes|confirm|go ahead|place|order it|book it|proceed|sure|yep|yup|ok|okay)\b/i;
+
+/**
+ * Returns true if any of the last N user messages (before this turn) contain
+ * an explicit confirmation word.
+ */
+function lastUserMessagesContainConfirmation(
+  messages: ChatMessage[],
+  lookback = 2
+): boolean {
+  const userMessages = messages.filter((m) => m.role === "user");
+  const tail = userMessages.slice(-lookback);
+  return tail.some((m) => CONFIRMATION_WORDS_RE.test(m.content));
+}
 
 function isTransientGeminiError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err);
@@ -427,10 +445,44 @@ export async function runGenieAgent(
       }
 
       const responseParts = [];
+      let previewOrderCalledThisRound = false;
 
       for (const call of functionCalls) {
         const name = call.name ?? "";
-        const args = (call.args ?? {}) as Record<string, unknown>;
+        let args = (call.args ?? {}) as Record<string, unknown>;
+
+        // Guardrail: Block place_order in the same round as preview_order (needs later explicit "yes")
+        if (name === "place_order") {
+          if (previewOrderCalledThisRound) {
+            const error = "You must wait for the user to say yes before placing the order.";
+            const entry: ToolTraceEntry = {
+              name,
+              args,
+              ok: false,
+              summary: "Blocked (needs explicit confirmation)",
+              error,
+            };
+            toolCalls.push(entry);
+            emit({ type: "tool_call", name, args });
+            emit({ type: "tool_result", entry });
+            responseParts.push({
+              functionResponse: {
+                name,
+                response: { error, code: "CONFIRM_IN_NEXT_TURN" },
+              },
+            });
+            continue;
+          }
+
+          // Guardrail: Prevent agent from setting confirm_high_value=true on its own.
+          // Only allow it if user explicitly confirmed in a recent message.
+          if (args.confirm_high_value === true) {
+            if (!lastUserMessagesContainConfirmation(messages, 2)) {
+              // Strip confirm_high_value — the tool will then reject with HIGH_VALUE_CONFIRMATION_REQUIRED
+              delete args.confirm_high_value;
+            }
+          }
+        }
 
         emit({ type: "tool_call", name, args });
 
@@ -472,6 +524,11 @@ export async function runGenieAgent(
             }
           );
           isError = Boolean(mcpResult.isError);
+
+          // Track if preview_order succeeded this round
+          if (name === "preview_order" && !isError) {
+            previewOrderCalledThisRound = true;
+          }
         }
         const { summary, error } = summarizeToolResult(name, payload, isError);
 

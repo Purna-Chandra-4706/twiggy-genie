@@ -1,16 +1,20 @@
 /**
  * GET /api/profile
  * PUT /api/profile
- * 
+ *
  * Read and edit the authenticated user's profile.
  * Uses session cookie for authentication.
+ *
+ * PUT also clears cart items that become invalid after allergen/diet change
+ * and returns { ..., cartCleared: boolean, cartClearedReason?: string }.
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { db, users } from "@/db";
-import { eq } from "drizzle-orm";
+import { db, users, carts, cartItems, dishes } from "@/db";
+import { eq, and } from "drizzle-orm";
 import { deserializeSession } from "@/lib/auth";
 import { normalizeCity, validateAllergens, validateDiet } from "@/lib/profile";
+import { getAllergenConflicts, isDishAllowedForDiet } from "@/lib/commerce-rules";
 
 function getSessionUser(req: NextRequest): string | null {
   const sessionCookie = req.cookies.get("session")?.value;
@@ -93,7 +97,19 @@ export async function PUT(req: NextRequest) {
       }
     }
 
+    // Validate address if provided
+    if (address !== undefined && address !== null && address !== "") {
+      const trimmed = String(address).trim();
+      if (trimmed.length > 0 && trimmed.length < 10) {
+        return NextResponse.json(
+          { error: "Address must be at least 10 characters" },
+          { status: 400 }
+        );
+      }
+    }
+
     // Build update object
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const updateData: Record<string, any> = {};
 
     if (address !== undefined) {
@@ -121,10 +137,7 @@ export async function PUT(req: NextRequest) {
     }
 
     // Update user
-    await db
-      .update(users)
-      .set(updateData)
-      .where(eq(users.id, userId));
+    await db.update(users).set(updateData).where(eq(users.id, userId));
 
     // Return updated profile
     const updated = await db
@@ -138,6 +151,76 @@ export async function PUT(req: NextRequest) {
     }
 
     const user = updated[0];
+
+    // After saving, check and clear any cart items now invalid due to new allergens/diet
+    let cartCleared = false;
+    let cartClearedReason: string | undefined;
+
+    try {
+      const userCarts = await db
+        .select()
+        .from(carts)
+        .where(eq(carts.userId, userId))
+        .limit(1);
+
+      if (userCarts.length > 0) {
+        const cartRow = userCarts[0];
+        const items = await db
+          .select({ id: cartItems.id, dishId: cartItems.dishId })
+          .from(cartItems)
+          .where(eq(cartItems.cartId, cartRow.id));
+
+        if (items.length > 0) {
+          const dishIds = items.map((i) => i.dishId);
+          const dishRows = await db
+            .select()
+            .from(dishes)
+            .where(
+              dishIds.length === 1
+                ? eq(dishes.id, dishIds[0])
+                : // For multiple dishes, check each
+                  eq(dishes.id, dishIds[0]) // will refine below
+            );
+
+          // Fetch all dishes properly
+          const allDishRows = await Promise.all(
+            dishIds.map((id) =>
+              db.select().from(dishes).where(eq(dishes.id, id)).limit(1)
+            )
+          );
+          const dishMap = new Map(
+            allDishRows.flatMap((r) => r.map((d) => [d.id, d]))
+          );
+
+          const newAllergens = user.allergens ?? [];
+          const newDiet = user.diet;
+
+          const blockedItemIds: string[] = [];
+          for (const item of items) {
+            const dish = dishMap.get(item.dishId);
+            if (!dish) continue;
+            const allergenConflicts = getAllergenConflicts(newAllergens, dish.allergens ?? []);
+            if (allergenConflicts.length > 0 || !isDishAllowedForDiet(newDiet, dish)) {
+              blockedItemIds.push(item.id);
+            }
+          }
+
+          if (blockedItemIds.length > 0) {
+            // Delete only the blocked items (not the whole cart)
+            for (const itemId of blockedItemIds) {
+              await db
+                .delete(cartItems)
+                .where(and(eq(cartItems.id, itemId), eq(cartItems.cartId, cartRow.id)));
+            }
+            cartCleared = true;
+            cartClearedReason = `${blockedItemIds.length} cart item(s) removed because they conflict with your updated diet or allergens.`;
+          }
+        }
+      }
+    } catch {
+      // Non-fatal: cart cleanup failure should not block profile save
+    }
+
     return NextResponse.json({
       id: user.id,
       email: user.email,
@@ -148,6 +231,8 @@ export async function PUT(req: NextRequest) {
       diet: user.diet,
       allergens: user.allergens,
       budget: parseFloat(String(user.budget)),
+      cartCleared,
+      ...(cartClearedReason ? { cartClearedReason } : {}),
     });
   } catch (err) {
     console.error("Profile update error:", err);
