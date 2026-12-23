@@ -21,7 +21,6 @@ export default function Home() {
   const [authState, setAuthState] = useState<AuthState>("loading");
   const [city, setCity] = useState("Bengaluru");
   const [craving, setCraving] = useState("");
-  const [showChatMessage, setShowChatMessage] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const checkSession = useCallback(async () => {
@@ -50,7 +49,6 @@ export default function Home() {
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
     setAuthState("signed-out");
-    setShowChatMessage(false);
     router.refresh();
   }
 
@@ -74,7 +72,12 @@ export default function Home() {
       return;
     }
 
-    setShowChatMessage(true);
+    const trimmed = craving.trim();
+    const params = new URLSearchParams();
+    if (trimmed) params.set("q", trimmed);
+    if (city) params.set("city", city);
+    const qs = params.toString();
+    router.push(qs ? `/chat?${qs}` : "/chat");
   }
 
   return (
@@ -138,6 +141,12 @@ export default function Home() {
             <nav className="flex items-center gap-3">
               {authState === "signed-in" ? (
                 <>
+                  <Link
+                    href="/chat"
+                    className="px-5 py-2.5 rounded-xl bg-white text-[#F25C05] hover:bg-orange-50 text-sm font-semibold transition"
+                  >
+                    Chat
+                  </Link>
                   <Link
                     href="/profile"
                     className="px-5 py-2.5 rounded-xl border border-white/80 hover:bg-white/15 text-white text-sm font-semibold transition"
@@ -221,7 +230,6 @@ export default function Home() {
                   value={craving}
                   onChange={(e) => {
                     setCraving(e.target.value);
-                    if (showChatMessage) setShowChatMessage(false);
                   }}
                   placeholder="Spicy veg under ₹300"
                   className="w-full h-full bg-transparent text-neutral-900 placeholder:text-neutral-500 text-sm sm:text-base font-medium focus:outline-none"
@@ -247,15 +255,6 @@ export default function Home() {
                 </button>
               </div>
             </form>
-
-            {showChatMessage && authState === "signed-in" && (
-              <div
-                role="status"
-                className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-neutral-950 text-white text-sm font-semibold shadow-sm"
-              >
-                Chat coming soon
-              </div>
-            )}
           </div>
 
           {/* Three white feature cards inside the orange hero */}
