@@ -1,18 +1,43 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import AuthDrawer from "./components/AuthDrawer";
+import ProfileMenu from "./components/ProfileMenu";
 
-const CITIES = [
-  "Bengaluru",
-  "Mumbai",
-  "Delhi",
-  "Hyderabad",
-  "Chennai",
-  "Pune",
+const CITY_COORDS: Array<{ name: string; lat: number; lng: number }> = [
+  { name: "Bengaluru", lat: 12.9716, lng: 77.5946 },
+  { name: "Mumbai", lat: 19.076, lng: 72.8777 },
+  { name: "Delhi", lat: 28.7041, lng: 77.1025 },
+  { name: "Hyderabad", lat: 17.385, lng: 78.4867 },
+  { name: "Chennai", lat: 13.0827, lng: 80.2707 },
+  { name: "Pune", lat: 18.5204, lng: 73.8567 },
 ];
+
+const CITIES = CITY_COORDS.map((c) => c.name);
+
+interface SavedAddress {
+  id: string;
+  label: string;
+  address: string;
+  city: string;
+}
+
+function findNearestCity(lat: number, lng: number): string {
+  let nearest = CITY_COORDS[0].name;
+  let bestDist = Infinity;
+  for (const c of CITY_COORDS) {
+    const dLat = c.lat - lat;
+    const dLng = c.lng - lng;
+    const d = dLat * dLat + dLng * dLng;
+    if (d < bestDist) {
+      bestDist = d;
+      nearest = c.name;
+    }
+  }
+  return nearest;
+}
 
 type AuthState = "loading" | "signed-in" | "signed-out";
 
@@ -22,6 +47,11 @@ export default function Home() {
   const [city, setCity] = useState("Bengaluru");
   const [craving, setCraving] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [locationOpen, setLocationOpen] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
+  const [userId, setUserId] = useState<string | null>(null);
+  const locationRef = useRef<HTMLDivElement | null>(null);
 
   const checkSession = useCallback(async () => {
     try {
@@ -29,18 +59,96 @@ export default function Home() {
       if (res.ok) {
         const data = await res.json();
         setAuthState("signed-in");
+        setUserId(data.id);
         if (data.city && CITIES.includes(data.city)) {
           setCity(data.city);
+        }
+        try {
+          const raw = localStorage.getItem(`twiggy_saved_addresses_${data.id}`);
+          const parsed: SavedAddress[] = raw ? JSON.parse(raw) : [];
+          if (
+            data.address &&
+            data.city &&
+            !parsed.some(
+              (a) =>
+                a.address.toLowerCase() === data.address.toLowerCase() &&
+                a.city.toLowerCase() === data.city.toLowerCase()
+            )
+          ) {
+            setSavedAddresses([
+              { id: "active", label: "Home", address: data.address, city: data.city },
+              ...parsed,
+            ]);
+          } else {
+            setSavedAddresses(parsed);
+          }
+        } catch {
+          setSavedAddresses([]);
         }
         return true;
       }
       setAuthState("signed-out");
+      setUserId(null);
+      setSavedAddresses([]);
       return false;
     } catch {
       setAuthState("signed-out");
+      setUserId(null);
+      setSavedAddresses([]);
       return false;
     }
   }, []);
+
+  useEffect(() => {
+    if (!locationOpen) return;
+    function onClickOutside(e: MouseEvent) {
+      if (locationRef.current && !locationRef.current.contains(e.target as Node)) {
+        setLocationOpen(false);
+      }
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setLocationOpen(false);
+    }
+    document.addEventListener("mousedown", onClickOutside);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onClickOutside);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [locationOpen]);
+
+  function handleUseCurrentLocation() {
+    if (!navigator.geolocation) {
+      setLocationOpen(false);
+      return;
+    }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const nearest = findNearestCity(pos.coords.latitude, pos.coords.longitude);
+        setCity(nearest);
+        setLocating(false);
+        setLocationOpen(false);
+      },
+      () => {
+        setLocating(false);
+        setLocationOpen(false);
+      },
+      { timeout: 6000 }
+    );
+  }
+
+  async function handleSelectSavedAddress(addr: SavedAddress) {
+    setCity(addr.city);
+    setLocationOpen(false);
+    if (userId) {
+      await fetch("/api/profile", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ address: addr.address, city: addr.city }),
+      }).catch(() => {});
+    }
+  }
 
   useEffect(() => {
     checkSession();
@@ -83,7 +191,7 @@ export default function Home() {
   return (
     <div className="min-h-screen flex flex-col bg-white text-neutral-900">
       {/* Full-width orange hero section */}
-      <section className="relative w-full bg-[#F25C05] overflow-hidden">
+      <section className="relative w-full bg-[#F25C05] overflow-x-clip">
         {/* Left decorative food image (desktop) */}
         <img
           src="/hero-food-left.jpg"
@@ -140,27 +248,7 @@ export default function Home() {
 
             <nav className="flex items-center gap-3">
               {authState === "signed-in" ? (
-                <>
-                  <Link
-                    href="/chat"
-                    className="px-5 py-2.5 rounded-xl bg-white text-[#F25C05] hover:bg-orange-50 text-sm font-semibold transition"
-                  >
-                    Chat
-                  </Link>
-                  <Link
-                    href="/profile"
-                    className="px-5 py-2.5 rounded-xl border border-white/80 hover:bg-white/15 text-white text-sm font-semibold transition"
-                  >
-                    Profile
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={handleLogout}
-                    className="px-6 py-2.5 rounded-xl bg-neutral-950 hover:bg-neutral-800 text-white text-sm font-semibold transition cursor-pointer"
-                  >
-                    Log out
-                  </button>
-                </>
+                <ProfileMenu onLogout={handleLogout} />
               ) : (
                 <button
                   type="button"
@@ -183,40 +271,133 @@ export default function Home() {
               onSubmit={handleSubmit}
               className="flex flex-col sm:flex-row gap-3.5 max-w-3xl mx-auto"
             >
-              {/* City dropdown box */}
-              <div className="bg-white rounded-2xl shadow-sm sm:w-56 shrink-0 flex items-center px-4 h-14">
-                <label htmlFor="city-select" className="sr-only">
-                  City
-                </label>
-                <svg
-                  className="w-5 h-5 text-[#F25C05] shrink-0 mr-2.5"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
+              {/* City & saved addresses dropdown box */}
+              <div ref={locationRef} className="relative sm:w-56 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setLocationOpen((v) => !v)}
+                  aria-expanded={locationOpen}
+                  className="w-full bg-white rounded-2xl shadow-sm flex items-center justify-between px-4 h-14 cursor-pointer"
                 >
-                  <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
-                  <circle cx="12" cy="10" r="3" />
-                </svg>
-                <select
-                  id="city-select"
-                  value={city}
-                  onChange={(e) => setCity(e.target.value)}
-                  className="w-full h-full bg-transparent text-neutral-900 font-semibold text-sm sm:text-base focus:outline-none cursor-pointer"
-                >
-                  {CITIES.map((cityName) => (
-                    <option
-                      key={cityName}
-                      value={cityName}
-                      className="text-neutral-900 bg-white"
+                  <span className="flex items-center min-w-0">
+                    <svg
+                      className="w-5 h-5 text-[#F25C05] shrink-0 mr-2.5"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
                     >
-                      {cityName}
-                    </option>
-                  ))}
-                </select>
+                      <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
+                      <circle cx="12" cy="10" r="3" />
+                    </svg>
+                    <span className="text-neutral-900 font-semibold text-sm sm:text-base truncate">
+                      {city}
+                    </span>
+                  </span>
+                  <svg
+                    className={`w-4 h-4 text-neutral-600 shrink-0 ml-2 transition-transform ${
+                      locationOpen ? "rotate-180" : ""
+                    }`}
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </button>
+
+                {locationOpen && (
+                  <div className="absolute left-0 top-full mt-2.5 w-full sm:w-[440px] max-w-[calc(100vw-2.5rem)] bg-white rounded-2xl shadow-2xl border border-neutral-100 py-3 text-left z-40">
+                    <button
+                      type="button"
+                      onClick={handleUseCurrentLocation}
+                      className="w-full flex items-center gap-3 px-5 py-3 hover:bg-orange-50/70 transition cursor-pointer"
+                    >
+                      <svg
+                        className="w-4 h-4 text-[#F25C05] shrink-0"
+                        viewBox="0 0 24 24"
+                        fill="currentColor"
+                        aria-hidden="true"
+                      >
+                        <path d="M21 3 3 10.5l7.5 2.9L13.5 21 21 3Z" />
+                      </svg>
+                      <span className="text-sm font-bold text-[#F25C05]">
+                        {locating ? "Detecting nearest city..." : "Use my current location"}
+                      </span>
+                    </button>
+
+                    {savedAddresses.length > 0 && (
+                      <div className="mt-2 pt-2 border-t border-neutral-100">
+                        <p className="px-5 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-neutral-400">
+                          Saved Addresses
+                        </p>
+                        <ul>
+                          {savedAddresses.map((addr) => (
+                            <li key={addr.id}>
+                              <button
+                                type="button"
+                                onClick={() => handleSelectSavedAddress(addr)}
+                                className="w-full flex items-center gap-3 px-5 py-2.5 hover:bg-neutral-50 transition cursor-pointer text-left"
+                              >
+                                <svg
+                                  className="w-3.5 h-3.5 text-neutral-700 shrink-0"
+                                  viewBox="0 0 24 24"
+                                  fill="currentColor"
+                                  aria-hidden="true"
+                                >
+                                  <path d="M21 3 3 10.5l7.5 2.9L13.5 21 21 3Z" />
+                                </svg>
+                                <span className="text-sm truncate">
+                                  <strong className="font-bold text-neutral-900">
+                                    {addr.label}
+                                  </strong>
+                                  <span className="text-neutral-500">
+                                    {" "}• {addr.address}, {addr.city}
+                                  </span>
+                                </span>
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    <div className="mt-2 pt-2 border-t border-neutral-100">
+                      <p className="px-5 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-neutral-400">
+                        Cities
+                      </p>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-1 px-3">
+                        {CITIES.map((cityName) => {
+                          const active = city === cityName;
+                          return (
+                            <button
+                              key={cityName}
+                              type="button"
+                              onClick={() => {
+                                setCity(cityName);
+                                setLocationOpen(false);
+                              }}
+                              className={`px-3 py-2 rounded-xl text-sm font-medium text-left transition cursor-pointer ${
+                                active
+                                  ? "bg-orange-50 text-[#D95004] font-semibold"
+                                  : "text-neutral-700 hover:bg-neutral-50"
+                              }`}
+                            >
+                              {cityName}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Craving request box */}

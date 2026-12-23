@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
+import ProfileMenu from "../components/ProfileMenu";
 
 interface ToolTraceEntry {
   name: string;
@@ -65,7 +66,7 @@ const STARTER_PROMPTS = [
   "What's in my cart?",
 ];
 
-function renderFormattedText(text: string) {
+function renderInlineBold(text: string) {
   const parts = text.split(/(\*\*[^*]+\*\*)/g);
   return parts.map((part, idx) => {
     if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
@@ -77,6 +78,57 @@ function renderFormattedText(text: string) {
     }
     return <span key={idx}>{part}</span>;
   });
+}
+
+function renderFormattedText(text: string) {
+  const blocks = text.split(/\n{2,}/);
+  return (
+    <div className="space-y-3">
+      {blocks.map((block, bIdx) => {
+        const lines = block.split("\n").map((l) => l.trim()).filter(Boolean);
+        const listLines = lines.filter((l) => /^[-•*]\s+/.test(l));
+
+        if (listLines.length > 0 && listLines.length === lines.length) {
+          return (
+            <ul key={bIdx} className="space-y-1.5 pl-1">
+              {lines.map((line, lIdx) => (
+                <li
+                  key={lIdx}
+                  className="flex items-start gap-2.5 text-[14.5px] leading-6 text-neutral-800"
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#F25C05] mt-2.5 shrink-0" />
+                  <span>{renderInlineBold(line.replace(/^[-•*]\s+/, ""))}</span>
+                </li>
+              ))}
+            </ul>
+          );
+        }
+
+        return (
+          <div key={bIdx} className="space-y-1.5">
+            {lines.map((line, lIdx) => {
+              if (/^[-•*]\s+/.test(line)) {
+                return (
+                  <div
+                    key={lIdx}
+                    className="flex items-start gap-2.5 pl-1 text-[14.5px] leading-6 text-neutral-800"
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#F25C05] mt-2.5 shrink-0" />
+                    <span>{renderInlineBold(line.replace(/^[-•*]\s+/, ""))}</span>
+                  </div>
+                );
+              }
+              return (
+                <p key={lIdx} className="text-[14.5px] leading-6 text-neutral-800">
+                  {renderInlineBold(line)}
+                </p>
+              );
+            })}
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 function ChatContent() {
@@ -436,20 +488,15 @@ function ChatContent() {
           </Link>
 
           <nav className="flex items-center gap-2.5">
-            <Link
-              href="/profile"
-              className="px-4 py-2 rounded-xl border border-white/80 hover:bg-white/15 text-white text-sm font-semibold transition"
-            >
-              Profile
-            </Link>
-            {authStatus === "signed-in" && (
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="px-4 py-2 rounded-xl bg-neutral-950 hover:bg-neutral-800 text-white text-sm font-semibold transition cursor-pointer"
+            {authStatus === "signed-in" ? (
+              <ProfileMenu onLogout={handleLogout} />
+            ) : (
+              <Link
+                href="/auth/login"
+                className="px-4 py-2 rounded-xl bg-neutral-950 hover:bg-neutral-800 text-white text-sm font-semibold transition"
               >
-                Log out
-              </button>
+                Sign in
+              </Link>
             )}
           </nav>
         </div>
@@ -556,10 +603,10 @@ function ChatContent() {
                     }`}
                   >
                     <div
-                      className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm sm:text-[15px] leading-relaxed whitespace-pre-wrap ${
+                      className={`max-w-[85%] rounded-2xl px-4 py-3 text-[14.5px] leading-6 ${
                         msg.role === "user"
-                          ? "bg-neutral-950 text-white"
-                          : "bg-neutral-100 text-neutral-900"
+                          ? "bg-neutral-950 text-white font-medium whitespace-pre-wrap"
+                          : "bg-white border border-neutral-200/80 shadow-xs text-neutral-800"
                       }`}
                     >
                       {msg.pending && !msg.content ? (
