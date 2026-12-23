@@ -84,7 +84,7 @@ export default function ProfilePage() {
         budget: data.budget,
       });
 
-      // Check completeness — redirect if incomplete (browser users only)
+      // Check completeness â€” redirect if incomplete (browser users only)
       const completeRes = await fetch("/api/profile/complete", { cache: "no-store" });
       if (completeRes.ok) {
         const { complete } = await completeRes.json();
@@ -167,15 +167,8 @@ export default function ProfilePage() {
     setTokenError("");
     setNewToken(null);
     try {
-      const res = await fetch("/api/eval/token", {
+      const res = await fetch("/api/tokens", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          diet: profile.diet,
-          allergens: profile.allergens,
-          city: profile.city || "Bengaluru",
-          budget: profile.budget,
-        }),
       });
       if (!res.ok) {
         const data = await res.json();
@@ -280,13 +273,13 @@ export default function ProfilePage() {
 
           {cartClearedBanner && (
             <div className="bg-amber-50 border border-amber-200 text-amber-900 px-4 py-3 rounded-xl text-sm flex items-start justify-between gap-3">
-              <span>⚠️ {cartClearedBanner}</span>
+              <span>âš ï¸ {cartClearedBanner}</span>
               <button
                 type="button"
                 onClick={() => setCartClearedBanner("")}
                 className="text-amber-700 hover:text-amber-950 shrink-0 font-bold cursor-pointer"
               >
-                ×
+                Ã—
               </button>
             </div>
           )}
@@ -318,7 +311,7 @@ export default function ProfilePage() {
                   </div>
                   <div>
                     <p className="text-xs font-semibold text-neutral-500 uppercase tracking-wide mb-1">Budget</p>
-                    <p className="text-neutral-900">₹{profile.budget}</p>
+                    <p className="text-neutral-900">â‚¹{profile.budget}</p>
                   </div>
                 </div>
 
@@ -441,7 +434,7 @@ export default function ProfilePage() {
 
                 {/* Budget */}
                 <div>
-                  <label className="block text-sm font-semibold text-neutral-800 mb-1">Budget (₹)</label>
+                  <label className="block text-sm font-semibold text-neutral-800 mb-1">Budget (â‚¹)</label>
                   <input
                     type="number"
                     value={formData.budget}
@@ -483,7 +476,7 @@ export default function ProfilePage() {
 
             {newToken && (
               <div className="bg-green-50 border border-green-200 rounded-xl p-4 mb-4">
-                <p className="text-xs font-semibold text-green-800 mb-1">New token (copy now — shown once):</p>
+                <p className="text-xs font-semibold text-green-800 mb-1">New token (copy now â€” shown once):</p>
                 <code className="block break-all text-xs text-green-900 font-mono bg-green-100 p-2 rounded-lg">
                   {newToken}
                 </code>
@@ -530,7 +523,7 @@ export default function ProfilePage() {
 
           <div className="text-center">
             <Link href="/" className="text-[#F25C05] hover:underline font-medium text-sm">
-              ← Back to home
+              â† Back to home
             </Link>
           </div>
         </div>
