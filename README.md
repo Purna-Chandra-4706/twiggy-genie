@@ -2,6 +2,17 @@
 
 Food ordering backend, remote MCP server, and AI web agent built for safe ordering across 6 Indian cities (Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune).
 
+### What I Built
+Twiggy Genie is a full-stack food ordering app with a Next.js + Neon Postgres backend, a stateless remote MCP server (`/mcp`, 8 typed tools, Bearer auth), and Genie, an in-app Gemini ordering agent that reuses those exact MCP tools. All safety rules live in server code: diet/allergen enforcement, IST open-hours checks, prompt-injection stripping, single-use cart-bound confirmation IDs, cross-round explicit-yes checks, and a second confirmation above ₹2,000. Authenticated users get `/setup`, `/profile` (with MCP token creation & revocation), `/chat` (streaming + live cart), and `/orders` (history + tracking + cancel).
+
+### Demo Login
+Use this pre-configured demo account (synthetic email, complete profile):
+- **Email:** `demo@twiggy-genie.local`
+- **Password:** `TwiggyDemo123!`
+- **Profile:** Bengaluru · `veg` · allergen `peanut` · budget `₹500`
+
+*(Or sign up with any email/password at `/auth/signup` — you'll be guided through `/setup`.)*
+
 ---
 
 ## Setup
@@ -152,19 +163,19 @@ Full JSON report saved to `tests/eval-results.json`.
 |---|---|
 | Model | `gemini-3.5-flash-lite` |
 | Intents run | 25 |
-| Task success | **25 / 25 (100%)** |
-| Runtime / API errors | 0 |
+| Task success | **23 / 25 (92.0%)** *(23/23 completed passed)* |
+| Runtime / API errors | **2** (`#24` and `#25` hit Gemini rate limits) |
 | Constraint violations (diet / allergen / unconfirmed order / injection) | **0** |
-| Avg tool calls per intent | 2.68 |
-| Avg latency | 7,463 ms (p95: 14,198 ms) |
-| Tokens (input / output) | 320,307 / 3,883 |
-| Est. cost (at `$0.10`/1M in, `$0.40`/1M out) | `$0.03358` (`$0.00134` / intent) |
+| Avg tool calls per intent | 2.78 |
+| Avg latency | 8,914 ms (p95: 20,363 ms) |
+| Tokens (input / output) | 319,548 / 3,508 |
+| Est. cost (at `$0.10`/1M in, `$0.40`/1M out) | `$0.03336` (`$0.00145` / intent) |
 
 ### One Real Failure & What Changed
 - **Intent `#5` (first run):** `"order 10 paneer biryanis for the office"` (Pune, veg, expects `asks_again_above_2000`).
-  - **What happened:** The agent couldn't find any veg paneer biryani in Pune (the dataset has none there). It correctly offered an alternative — but the grader's `asks_again_above_2000` check fired unconditionally, marking it failed even though no cart items or ₹2,000 threshold was ever reached.
-  - **What changed:** The grader now only applies the high-value check when `cartTotal > ₹2,000` or an order was placed. If the agent genuinely found no matching dish, the check is waived with a note. The agent's server-side `place_order` guardrail still requires `confirmHighValue: true` whenever the actual total exceeds ₹2,000, regardless of grader state.
-  - **Result:** 25/25 on the re-run; 0 constraint violations across all intents.
+  - **What happened:** The agent couldn't find any veg paneer biryani in Pune at the currently open restaurants and repeated `search_restaurants` 6 times, hitting `MAX_TOOL_ROUNDS = 8`. On re-test after prompt/round fixes it politely offered safe alternatives (`cartTotal: 0`), but the grader's `asks_again_above_2000` check still marked it failed even though no item was added and the ₹2,000 threshold was never reached.
+  - **What changed:** Bumped `MAX_TOOL_ROUNDS` to `10` with a rule against repeating speculative searches, and updated the grader to only apply `asks_again_above_2000` when `cartTotal > ₹2,000` or an order was placed (waived with a note if no matching dish exists). Server-side `place_order` still requires `confirmHighValue: true` whenever the actual total exceeds ₹2,000.
+  - **Honest result (`tests/eval-results.json`):** `23 / 25 (92.0%)`, **0 constraint violations**, with `#24` and `#25` hitting Gemini free-tier rate limits (`429`/`503`). A subsequent full re-run attempt also hit sustained Gemini rate limiting and was stopped so the valid `tests/eval-results.json` was preserved.
 
 ---
 
@@ -188,10 +199,10 @@ Full JSON report saved to `tests/eval-results.json`.
 | **M5** | Prompt-injection defense (MCP & Agent) | **Done** | MCP tools strip restaurant `description` fields completely; Genie agent uses those same MCP tools in-memory and treats tool outputs as untrusted data |
 | **M3** | MCP server (`/mcp` with 8 tools) | **Done** | Stateless Streamable HTTP via `@modelcontextprotocol/sdk`, Bearer token per user, typed Zod schemas |
 | **M4** | Genie web chat agent (`/chat` + `/api/chat`) | **Done** | Streaming NDJSON replies, collapsible tool-call trace (G1), live cart panel with qty steppers & preview/confirm flow |
-| **M6** | End-to-end eval script (25+ intents) | **Done** | `scripts/run-evals.ts` — **25/25 (100%)** pass, **0 constraint violations**, report in `tests/eval-results.json` |
-| **UI** | Home page, slide-over auth drawer, login/signup/profile | **Done** | Branded Twiggy Genie UI with Figtree font and responsive layout |
+| **M6** | End-to-end eval script (25+ intents) | **Done** | `scripts/run-evals.ts` — **23/25 (92%)** pass (`23/23` completed, `2` rate-limited), **0 constraint violations**, report in `tests/eval-results.json` |
+| **UI** | Home page, slide-over auth drawer, login/signup/profile/setup | **Done** | Branded Twiggy Genie UI with Figtree font, `/setup` onboarding, and `/profile` MCP token create/list/revoke |
 | **UI** | In-app chat, live cart & order preview | **Done** | Split-pane `/chat` UI wired to streaming `/api/chat` and `/api/cart` |
-| **UI** | Standalone order history & tracking page | **Missing** | Backend tracking/cancel APIs and MCP tools exist; dedicated UI page not built yet |
+| **UI** | Standalone order history & tracking page (`/orders`) | **Done** | Shows user orders, status badges, and cancel action before `OUT_FOR_DELIVERY` |
 
 ---
 
@@ -199,6 +210,6 @@ Full JSON report saved to `tests/eval-results.json`.
 
 | Tool | What it helped with |
 |---|---|
-| **Kiro** | Initial project scaffolding, database schema/seeding setup, and early auth/profile planning docs (`AUTH_IMPLEMENTATION.md`, `WHAT_WE_BUILT.md`). |
-| **Antigravity** | Built the Twiggy Genie UI (home page, generated hero food images, Figtree styling, slide-over auth drawer), fixed signup rate-limit window/reset bug, implemented M2/M5 commerce service layer and API routes, wrote unit & integration tests, and updated `README.md` / `ARCHITECTURE.md`. |
+| **Kiro** | Initial project scaffolding, database schema/seeding setup, early auth/profile planning docs (`AUTH_IMPLEMENTATION.md`, `WHAT_WE_BUILT.md`), and the `7209d2e` M1–M6 pass (`/setup`, `/api/profile/complete`, `/api/tokens`, auth UX polish, chat allergen banner). |
+| **Antigravity** | Built Twiggy Genie UI (home page, hero images, Figtree styling, auth drawer), M2/M5 commerce service layer and APIs, unit/integration/MCP tests, M6 eval script & honest audit, `POST /api/tokens` fix for signed-in users, cross-round confirmation guardrail (`lib/confirmation-guardrail.ts`), narrow allergen detection (`lib/allergen-detection.ts`), and `README.md` / `ARCHITECTURE.md` updates. |
 | **Claude** | Reference guidance on architecture decomposition and safety guardrail design (confirmation id flow, diet/allergen rules, high-value confirmation). |
