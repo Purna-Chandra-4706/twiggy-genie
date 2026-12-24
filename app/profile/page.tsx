@@ -84,15 +84,6 @@ export default function ProfilePage() {
         budget: data.budget,
       });
 
-      // Check completeness â€” redirect if incomplete (browser users only)
-      const completeRes = await fetch("/api/profile/complete", { cache: "no-store" });
-      if (completeRes.ok) {
-        const { complete } = await completeRes.json();
-        if (!complete) {
-          router.push("/setup?from=profile");
-          return;
-        }
-      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "An error occurred");
     } finally {
@@ -311,7 +302,7 @@ export default function ProfilePage() {
                   </div>
                   <div>
                     <p className="text-xs font-semibold text-neutral-500 uppercase tracking-wide mb-1">Budget</p>
-                    <p className="text-neutral-900">â‚¹{profile.budget}</p>
+                    <p className="text-neutral-900">₹{profile.budget}</p>
                   </div>
                 </div>
 
@@ -434,7 +425,7 @@ export default function ProfilePage() {
 
                 {/* Budget */}
                 <div>
-                  <label className="block text-sm font-semibold text-neutral-800 mb-1">Budget (â‚¹)</label>
+                  <label className="block text-sm font-semibold text-neutral-800 mb-1">Budget (₹)</label>
                   <input
                     type="number"
                     value={formData.budget}
@@ -476,7 +467,7 @@ export default function ProfilePage() {
 
             {newToken && (
               <div className="bg-green-50 border border-green-200 rounded-xl p-4 mb-4">
-                <p className="text-xs font-semibold text-green-800 mb-1">New token (copy now â€” shown once):</p>
+                <p className="text-xs font-semibold text-green-800 mb-1">New token (copy now — shown once):</p>
                 <code className="block break-all text-xs text-green-900 font-mono bg-green-100 p-2 rounded-lg">
                   {newToken}
                 </code>
@@ -523,7 +514,7 @@ export default function ProfilePage() {
 
           <div className="text-center">
             <Link href="/" className="text-[#F25C05] hover:underline font-medium text-sm">
-              â† Back to home
+              ← Back to home
             </Link>
           </div>
         </div>
