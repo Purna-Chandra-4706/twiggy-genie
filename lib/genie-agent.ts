@@ -22,6 +22,7 @@ import { eq } from "drizzle-orm";
 import { db, dishes } from "@/db";
 import { evaluatePlaceOrderGuardrail } from "./confirmation-guardrail";
 import { extractActivePriceLimitFromHistory } from "./price-limit";
+import { tryDirectServerConfirmation } from "./pending-confirmation";
 
 export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 const MAX_TOOL_ROUNDS = 10;
@@ -409,6 +410,43 @@ export async function runGenieAgent(
     options.selectedCity && options.selectedCity !== user.city
       ? { ...user, city: options.selectedCity }
       : user;
+
+  // Deterministic server-side confirmation handler:
+  // If the latest user message is a clear "yes" right after a preview (or
+  // high-value warning), place the order directly using the pending server
+  // confirmation in Postgres WITHOUT asking Gemini or calling preview again.
+  const direct = await tryDirectServerConfirmation(effectiveUser, messages);
+  if (direct.handled) {
+    for (const entry of direct.toolCalls) {
+      emit({ type: "tool_call", name: entry.name, args: entry.args });
+      emit({ type: "tool_result", entry });
+    }
+    if (direct.preview) {
+      emit({ type: "preview", preview: direct.preview });
+    }
+    if (direct.cart) {
+      emit({ type: "cart", cart: direct.cart });
+    }
+    emit({ type: "text", text: direct.reply });
+    const latencyMs = Date.now() - startedAt;
+    emit({
+      type: "done",
+      reply: direct.reply,
+      toolCalls: direct.toolCalls,
+      latencyMs,
+      model: "server-direct-confirmation",
+      inputTokens: 0,
+      outputTokens: 0,
+    });
+    return {
+      reply: direct.reply,
+      toolCalls: direct.toolCalls,
+      latencyMs,
+      model: "server-direct-confirmation",
+      inputTokens: 0,
+      outputTokens: 0,
+    };
+  }
 
   // Connect official MCP client directly to createTwiggyMcpServer(effectiveUser) in memory
   const mcpServer = createTwiggyMcpServer(effectiveUser);
