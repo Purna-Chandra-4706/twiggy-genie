@@ -18,6 +18,7 @@
 
 import {
   db,
+  users,
   restaurants,
   dishes,
   carts,
@@ -569,6 +570,15 @@ export async function viewCart(
   return loadDetailedCart(user, options.now ?? new Date());
 }
 
+const SUPPORTED_CITIES = new Set([
+  "Bengaluru",
+  "Mumbai",
+  "Delhi",
+  "Hyderabad",
+  "Chennai",
+  "Pune",
+]);
+
 export async function addToCart(
   user: AuthenticatedUser,
   dishId: string,
@@ -580,6 +590,41 @@ export async function addToCart(
 
   if (!dishId || typeof dishId !== "string") {
     throw new CommerceError("dishId is required", 400, "INVALID_DISH_ID");
+  }
+
+  // Server-side completeness check for browser users (email or passwordHash set).
+  // Eval-token users (neither set) are exempted so /api/eval/token & MCP evals work.
+  const userRows = await db
+    .select({
+      email: users.email,
+      passwordHash: users.passwordHash,
+      city: users.city,
+      address: users.address,
+      diet: users.diet,
+      budget: users.budget,
+    })
+    .from(users)
+    .where(eq(users.id, user.id))
+    .limit(1);
+
+  if (userRows.length > 0) {
+    const dbUser = userRows[0];
+    const isBrowserUser = Boolean(dbUser.email || dbUser.passwordHash);
+    if (isBrowserUser) {
+      const missing: string[] = [];
+      if (!dbUser.city || !SUPPORTED_CITIES.has(dbUser.city)) missing.push("city");
+      if (!dbUser.diet) missing.push("diet");
+      if (!dbUser.address || dbUser.address.trim().length < 10) missing.push("address");
+      if (!dbUser.budget || parseFloat(String(dbUser.budget)) <= 0) missing.push("budget");
+
+      if (missing.length > 0) {
+        throw new CommerceError(
+          `Please complete your profile before adding items to cart (missing: ${missing.join(", ")}).`,
+          400,
+          "PROFILE_INCOMPLETE"
+        );
+      }
+    }
   }
 
   const dishRows = await db

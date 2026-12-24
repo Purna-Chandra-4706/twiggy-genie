@@ -166,6 +166,7 @@ function ChatContent() {
   const [cookingNote, setCookingNote] = useState("");
   // Chat-detected allergens banner
   const [detectedAllergensBanner, setDetectedAllergensBanner] = useState<string[]>([]);
+  const [missingProfileFields, setMissingProfileFields] = useState<string[]>([]);
 
   const loadCart = useCallback(async () => {
     try {
@@ -191,13 +192,14 @@ function ChatContent() {
         }
         const profile = await res.json();
 
-        // Check profile completeness — redirect to setup if incomplete (browser users only)
+        // Check profile completeness — show a banner instead of redirecting
         const completeRes = await fetch("/api/profile/complete", { cache: "no-store" });
         if (completeRes.ok) {
-          const { complete } = await completeRes.json();
-          if (!complete) {
-            router.push("/setup?from=chat");
-            return;
+          const { complete, missing } = await completeRes.json();
+          if (!complete && Array.isArray(missing)) {
+            setMissingProfileFields(missing);
+          } else {
+            setMissingProfileFields([]);
           }
         }
 
@@ -583,6 +585,22 @@ function ChatContent() {
                 <span className="px-2.5 py-1 rounded-full bg-neutral-200 text-neutral-800">
                   Budget ₹{profileSummary.budget}
                 </span>
+              </div>
+            )}
+
+            {/* Complete profile banner */}
+            {missingProfileFields.length > 0 && (
+              <div className="px-5 py-3 border-b border-orange-200 bg-orange-50 flex flex-wrap items-center gap-3 text-xs text-orange-950">
+                <span>
+                  <strong>Complete your profile</strong> before adding items to cart
+                  (missing: {missingProfileFields.join(", ")}).
+                </span>
+                <Link
+                  href="/setup?from=chat"
+                  className="ml-auto px-3 py-1.5 rounded-lg bg-[#F25C05] hover:bg-[#D95004] text-white font-semibold transition"
+                >
+                  Complete profile
+                </Link>
               </div>
             )}
 

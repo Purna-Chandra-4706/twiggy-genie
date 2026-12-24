@@ -49,16 +49,7 @@ function LoginContent() {
         return;
       }
 
-      // Check profile completeness
-      const completeRes = await fetch("/api/profile/complete", { cache: "no-store" });
-      if (completeRes.ok) {
-        const { complete } = await completeRes.json();
-        if (!complete) {
-          router.push("/setup");
-          return;
-        }
-      }
-
+      // Login always goes to chat; incomplete profiles see a banner there
       router.push("/chat");
     } catch (err) {
       setError(err instanceof Error ? err.message : "An error occurred");

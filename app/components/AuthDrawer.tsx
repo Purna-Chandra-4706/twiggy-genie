@@ -139,21 +139,10 @@ export default function AuthDrawer({
         return;
       }
 
-      // Check profile completeness
-      const completeRes = await fetch("/api/profile/complete", { cache: "no-store" });
-      if (completeRes.ok) {
-        const { complete } = await completeRes.json();
-        onAuthSuccess();
-        onClose();
-        if (!complete) {
-          router.push("/setup");
-        }
-        // If complete, let caller handle navigation (onAuthSuccess)
-        return;
-      }
-
+      // Login always goes to chat; incomplete profiles see a banner there
       onAuthSuccess();
       onClose();
+      router.push("/chat");
     } catch (err) {
       setError(err instanceof Error ? err.message : "An error occurred");
     } finally {
