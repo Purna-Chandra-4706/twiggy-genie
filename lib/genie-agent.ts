@@ -227,6 +227,39 @@ function buildSystemInstruction(
   ].join("\n");
 }
 
+function formatPreviewFallback(
+  payload: Record<string, unknown>,
+  user: AuthenticatedUser
+): string {
+  const rest = payload.restaurant as { name?: string } | undefined;
+  const items = Array.isArray(payload.items)
+    ? (payload.items as Array<{ name?: string; quantity?: number; lineTotal?: number }>)
+    : [];
+  const total = payload.total ?? 0;
+  const eta = payload.etaMinutes;
+  const highValue = Boolean(payload.highValue);
+  const address = user.address || "not set yet in Profile";
+
+  const lines = [
+    `Here is your order preview${rest?.name ? ` from **${rest.name}**` : ""}:`,
+    ...items.map((it) => `- ${it.quantity ?? 1}x ${it.name ?? "Item"} — ₹${it.lineTotal ?? 0}`),
+    "",
+    `**Total:** ₹${total}${eta ? ` · **ETA:** ~${eta} min` : ""}`,
+    `**Delivery address:** ${address} (please double-check it once)`,
+  ];
+
+  if (highValue) {
+    lines.push(
+      "",
+      "⚠️ This order is above **₹2,000** (high value). Please reply **yes** to confirm once, and I will ask for a second confirmation before placing it."
+    );
+  } else {
+    lines.push("", "Reply **yes** to place this order.");
+  }
+
+  return lines.join("\n");
+}
+
 function summarizeToolResult(
   name: string,
   payload: Record<string, unknown>,
@@ -394,9 +427,10 @@ export async function runGenieAgent(
     }));
 
     // Track across ALL tool rounds of this single user turn so the agent can
-    // never call preview_order in round 1 and place_order in round 2 without
+    // never call preview_order twice or place_order in the same turn without
     // waiting for a new user message.
     let previewOrderCalledThisTurn = false;
+    let previewPayloadThisTurn: Record<string, unknown> | null = null;
 
     for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
       let response;
@@ -520,6 +554,7 @@ export async function runGenieAgent(
           // Track if preview_order succeeded anywhere in this user turn
           if (name === "preview_order" && !isError) {
             previewOrderCalledThisTurn = true;
+            previewPayloadThisTurn = payload;
           }
         }
         const { summary, error } = summarizeToolResult(name, payload, isError);
@@ -551,12 +586,50 @@ export async function runGenieAgent(
               : payload,
           },
         });
+
+        // One preview per request: stop processing further tool calls immediately
+        // after preview_order succeeds.
+        if (previewOrderCalledThisTurn && name === "preview_order" && !isError) {
+          break;
+        }
       }
 
       contents.push({
         role: "user",
         parts: responseParts,
       });
+
+      // After preview_order succeeds, stop the tool loop and ask Gemini for a
+      // final reply WITHOUT tools so it cannot call preview_order again or
+      // attempt place_order in the same turn.
+      if (previewOrderCalledThisTurn && previewPayloadThisTurn) {
+        try {
+          const summaryResponse = await generateWithRetry(ai, {
+            model,
+            contents,
+            config: {
+              systemInstruction: buildSystemInstruction(
+                effectiveUser,
+                options.selectedCity
+              ),
+              temperature: 0.2,
+            },
+          });
+          if (summaryResponse.usageMetadata) {
+            inputTokens += summaryResponse.usageMetadata.promptTokenCount ?? 0;
+            outputTokens += summaryResponse.usageMetadata.candidatesTokenCount ?? 0;
+          }
+          finalReply =
+            summaryResponse.text?.trim() ||
+            formatPreviewFallback(previewPayloadThisTurn, effectiveUser);
+        } catch {
+          finalReply = formatPreviewFallback(
+            previewPayloadThisTurn,
+            effectiveUser
+          );
+        }
+        break;
+      }
     }
 
     if (!finalReply) {
