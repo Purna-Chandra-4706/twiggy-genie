@@ -198,7 +198,10 @@ Full JSON report saved to `tests/eval-results.json`.
 | **M5** | Per-user cart & order isolation | **Done** | Every query filters by authenticated `user.id` |
 | **M5** | Prompt-injection defense (MCP & Agent) | **Done** | MCP tools strip restaurant `description` fields completely; Genie agent uses those same MCP tools in-memory and treats tool outputs as untrusted data |
 | **M3** | MCP server (`/mcp` with 8 tools) | **Done** | Stateless Streamable HTTP via `@modelcontextprotocol/sdk`, Bearer token per user, typed Zod schemas |
-| **M4** | Genie web chat agent (`/chat` + `/api/chat`) | **Done** | Streaming NDJSON replies, collapsible tool-call trace (G1), live cart panel with qty steppers & preview/confirm flow |
+| **M4** | Genie web chat agent (`/chat` + `/api/chat`) | **Done** | Streaming NDJSON replies, collapsible tool-call trace (G1), single `preview_order` per turn, live cart panel, saved delivery address bar (`Home`/`Work`/`Other` + browser geolocation + Nominatim geocoding) |
+| **M5** | Server-side request price limit (`"under ₹300"`) | **Done** | `lib/price-limit.ts` + enforced in `lib/genie-agent.ts` before `add_to_cart`, `update_cart_quantity`, and `preview_order` |
+| **M5** | Saved delivery addresses & geolocation | **Done** | `user_addresses` table (non-destructive), `/api/addresses` CRUD, Nominatim server geocoding with `approximate` fallback, confirmation invalidation & city-change cart clear |
+| **M5** | Profile completeness check | **Done** | `/setup` appears only after signup; login goes straight to `/chat` with a `"Complete profile"` banner and server-side `PROFILE_INCOMPLETE` block in `addToCart` |
 | **M6** | End-to-end eval script (25+ intents) | **Done** | `scripts/run-evals.ts` — **23/25 (92%)** pass (`23/23` completed, `2` rate-limited), **0 constraint violations**, report in `tests/eval-results.json` |
 | **UI** | Home page, slide-over auth drawer, login/signup/profile/setup | **Done** | Branded Twiggy Genie UI with Figtree font, `/setup` onboarding, and `/profile` MCP token create/list/revoke |
 | **UI** | In-app chat, live cart & order preview | **Done** | Split-pane `/chat` UI wired to streaming `/api/chat` and `/api/cart` |
