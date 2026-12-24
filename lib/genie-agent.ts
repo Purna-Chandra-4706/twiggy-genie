@@ -18,7 +18,10 @@ import {
   updateCartItem,
   viewCart,
 } from "./commerce";
+import { eq } from "drizzle-orm";
+import { db, dishes } from "@/db";
 import { evaluatePlaceOrderGuardrail } from "./confirmation-guardrail";
+import { extractActivePriceLimitFromHistory } from "./price-limit";
 
 export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 const MAX_TOOL_ROUNDS = 10;
@@ -426,6 +429,10 @@ export async function runGenieAgent(
       parts: [{ text: m.content }],
     }));
 
+    // Extract any explicit price limit from user messages (e.g. "under Rs 300")
+    // and enforce it in server code against the projected cart total.
+    const activePriceLimit = extractActivePriceLimitFromHistory(messages);
+
     // Track across ALL tool rounds of this single user turn so the agent can
     // never call preview_order twice or place_order in the same turn without
     // waiting for a new user message.
@@ -507,6 +514,75 @@ export async function runGenieAgent(
           if (args.confirm_high_value === true && !check.allowHighValueFlag) {
             // Strip confirm_high_value so commerce layer enforces second confirmation
             delete args.confirm_high_value;
+          }
+        }
+
+        // Server-side request price limit enforcement (e.g. "under Rs 300")
+        if (
+          activePriceLimit !== null &&
+          (name === "add_to_cart" ||
+            name === "update_cart_quantity" ||
+            name === "preview_order")
+        ) {
+          let projectedTotal: number | null = null;
+          const currentCart = await viewCart(effectiveUser);
+
+          if (name === "preview_order") {
+            projectedTotal = currentCart.total;
+          } else {
+            const dishId = String(args.dish_id ?? "");
+            const qty = Number(args.quantity ?? 1);
+            if (dishId && Number.isFinite(qty) && qty > 0) {
+              const dishRows = await db
+                .select({ price: dishes.price, restaurantId: dishes.restaurantId })
+                .from(dishes)
+                .where(eq(dishes.id, dishId))
+                .limit(1);
+              if (dishRows.length > 0) {
+                const unitPrice = parseFloat(String(dishRows[0].price));
+                const existingItem = currentCart.items.find((i) => i.dishId === dishId);
+                if (name === "update_cart_quantity") {
+                  const prevLine = existingItem ? existingItem.lineTotal : 0;
+                  projectedTotal =
+                    Math.round((currentCart.total - prevLine + unitPrice * qty) * 100) /
+                    100;
+                } else if (
+                  currentCart.restaurant &&
+                  currentCart.restaurant.id === dishRows[0].restaurantId
+                ) {
+                  projectedTotal =
+                    Math.round((currentCart.total + unitPrice * qty) * 100) / 100;
+                } else {
+                  projectedTotal = Math.round(unitPrice * qty * 100) / 100;
+                }
+              }
+            }
+          }
+
+          if (projectedTotal !== null && projectedTotal > activePriceLimit) {
+            const error = `Projected cart total ₹${projectedTotal} exceeds your requested limit of ₹${activePriceLimit}. Choose a lower-priced option or adjust quantity.`;
+            const entry: ToolTraceEntry = {
+              name,
+              args,
+              ok: false,
+              summary: "Blocked (REQUEST_PRICE_LIMIT_EXCEEDED)",
+              error,
+            };
+            toolCalls.push(entry);
+            emit({ type: "tool_call", name, args });
+            emit({ type: "tool_result", entry });
+            responseParts.push({
+              functionResponse: {
+                name,
+                response: {
+                  error,
+                  code: "REQUEST_PRICE_LIMIT_EXCEEDED",
+                  projectedTotal,
+                  limit: activePriceLimit,
+                },
+              },
+            });
+            continue;
           }
         }
 
