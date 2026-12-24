@@ -16,6 +16,7 @@ import { getAuthenticatedUser } from "@/lib/get-auth-user";
 import { runGenieAgent, type ChatMessage } from "@/lib/genie-agent";
 import { normalizeCity } from "@/lib/profile";
 import { detectAllergensInHistory } from "@/lib/allergen-detection";
+import { getUserAddressById } from "@/lib/addresses";
 
 export async function POST(req: NextRequest) {
   const { user, error } = await getAuthenticatedUser(req);
@@ -33,17 +34,39 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  let body: { messages?: unknown; city?: unknown };
+  let body: { messages?: unknown; city?: unknown; selectedAddressId?: unknown };
   try {
     body = await req.json();
   } catch {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
-  const selectedCity =
+  let effectiveLocation = {
+    address: user.address,
+    city: user.city,
+    lat: user.lat,
+    lng: user.lng,
+  };
+  let selectedCity =
     typeof body.city === "string" && body.city.trim().length > 0
       ? normalizeCity(body.city).canonical
       : null;
+
+  if (typeof body.selectedAddressId === "string" && body.selectedAddressId.trim()) {
+    const ownedAddress = await getUserAddressById(
+      user.id,
+      body.selectedAddressId.trim()
+    );
+    if (ownedAddress) {
+      effectiveLocation = {
+        address: ownedAddress.addressLine,
+        city: ownedAddress.city,
+        lat: ownedAddress.lat !== null ? String(ownedAddress.lat) : null,
+        lng: ownedAddress.lng !== null ? String(ownedAddress.lng) : null,
+      };
+      selectedCity = ownedAddress.city;
+    }
+  }
 
   if (!Array.isArray(body.messages) || body.messages.length === 0) {
     return NextResponse.json(
@@ -80,10 +103,14 @@ export async function POST(req: NextRequest) {
   const savedAllergens = new Set(user.allergens.map((a) => a.toLowerCase()));
   const newlyDetected = detectedInChat.filter((a) => !savedAllergens.has(a));
   const mergedAllergens = [...new Set([...user.allergens, ...detectedInChat])];
-  const effectiveUser =
-    mergedAllergens.length !== user.allergens.length
-      ? { ...user, allergens: mergedAllergens }
-      : user;
+  const effectiveUser = {
+    ...user,
+    ...effectiveLocation,
+    allergens:
+      mergedAllergens.length !== user.allergens.length
+        ? mergedAllergens
+        : user.allergens,
+  };
 
   const encoder = new TextEncoder();
 

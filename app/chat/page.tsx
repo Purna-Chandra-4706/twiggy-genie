@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import ProfileMenu from "../components/ProfileMenu";
+import DeliveryAddressBar, { type SavedAddress } from "../components/DeliveryAddressBar";
 
 interface ToolTraceEntry {
   name: string;
@@ -167,6 +168,8 @@ function ChatContent() {
   // Chat-detected allergens banner
   const [detectedAllergensBanner, setDetectedAllergensBanner] = useState<string[]>([]);
   const [missingProfileFields, setMissingProfileFields] = useState<string[]>([]);
+  const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
+  const [addressWarning, setAddressWarning] = useState<string>("");
 
   const loadCart = useCallback(async () => {
     try {
@@ -264,6 +267,7 @@ function ChatContent() {
           body: JSON.stringify({
             messages: historyPayload,
             city: initialCityRef.current || profileSummary?.city || undefined,
+            selectedAddressId: selectedAddressId || undefined,
           }),
         });
 
@@ -392,7 +396,7 @@ function ChatContent() {
         await loadCart();
       }
     },
-    [messages, sending, loadCart, profileSummary?.city]
+    [messages, sending, loadCart, profileSummary?.city, selectedAddressId]
   );
 
   // Auto-send query coming from the homepage craving box (?q=...)
@@ -585,6 +589,44 @@ function ChatContent() {
                 <span className="px-2.5 py-1 rounded-full bg-neutral-200 text-neutral-800">
                   Budget ₹{profileSummary.budget}
                 </span>
+              </div>
+            )}
+
+            {/* Delivery address bar (saved Home / Work / Other + geolocation) */}
+            <DeliveryAddressBar
+              selectedAddressId={selectedAddressId}
+              fallbackCity={profileSummary?.city || initialCityRef.current}
+              onSelectAddress={(addr: SavedAddress, meta) => {
+                setSelectedAddressId(addr.id);
+                setProfileSummary((prev) =>
+                  prev
+                    ? { ...prev, city: addr.city, address: addr.addressLine }
+                    : prev
+                );
+                // Changing address invalidates any active preview confirmation
+                setPreview(null);
+                if (meta?.warning) {
+                  setAddressWarning(meta.warning);
+                } else {
+                  setAddressWarning("");
+                }
+                if (meta?.cartCleared) {
+                  loadCart();
+                }
+              }}
+            />
+
+            {addressWarning && (
+              <div className="px-5 py-2.5 border-b border-amber-200 bg-amber-50 flex items-center justify-between gap-2 text-xs text-amber-900">
+                <span>{addressWarning}</span>
+                <button
+                  type="button"
+                  onClick={() => setAddressWarning("")}
+                  className="font-bold text-amber-800 hover:text-amber-950 cursor-pointer"
+                  aria-label="Dismiss warning"
+                >
+                  ×
+                </button>
               </div>
             )}
 

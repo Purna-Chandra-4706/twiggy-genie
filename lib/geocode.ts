@@ -1,0 +1,64 @@
+/**
+ * lib/geocode.ts
+ *
+ * Server-side geocoding using OpenStreetMap Nominatim.
+ * Follows Nominatim usage policy:
+ *  - Descriptive User-Agent header
+ *  - Single request per address save (never called on keystroke)
+ *  - Graceful fallback to city centre with source="approximate" on failure
+ */
+
+import { normalizeCity } from "./profile";
+
+export interface GeocodeResult {
+  lat: number | null;
+  lng: number | null;
+  source: "nominatim" | "approximate";
+}
+
+export async function geocodeAddressServerSide(
+  addressLine: string,
+  city: string
+): Promise<GeocodeResult> {
+  const cityNorm = normalizeCity(city);
+  const fallback: GeocodeResult = {
+    lat: cityNorm.lat,
+    lng: cityNorm.lng,
+    source: "approximate",
+  };
+
+  if (!addressLine.trim() || !cityNorm.canonical) {
+    return fallback;
+  }
+
+  try {
+    const query = `${addressLine.trim()}, ${cityNorm.canonical}, India`;
+    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4000);
+
+    try {
+      const res = await fetch(url, {
+        headers: {
+          "User-Agent": "TwiggyGenie/1.0 (food-ordering-demo; demo@twiggy-genie.local)",
+          Accept: "application/json",
+        },
+        signal: controller.signal,
+      });
+
+      if (!res.ok) return fallback;
+      const data = (await res.json()) as Array<{ lat?: string; lon?: string }>;
+      if (!Array.isArray(data) || data.length === 0) return fallback;
+
+      const lat = Number(data[0].lat);
+      const lng = Number(data[0].lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return fallback;
+
+      return { lat, lng, source: "nominatim" };
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch {
+    return fallback;
+  }
+}

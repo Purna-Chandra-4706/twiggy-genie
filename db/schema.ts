@@ -117,6 +117,34 @@ export const users = pgTable(
 );
 
 // ---------------------------------------------------------------------------
+// user_addresses (saved delivery addresses per user: Home / Work / Other)
+// ---------------------------------------------------------------------------
+
+export const userAddresses = pgTable(
+  "user_addresses",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    label: text("label").notNull(), // "Home" | "Work" | "Other"
+    addressLine: text("address_line").notNull(),
+    city: text("city").notNull(),
+    lat: numeric("lat", { precision: 10, scale: 6 }),
+    lng: numeric("lng", { precision: 10, scale: 6 }),
+    locationSource: text("location_source").notNull().default("approximate"), // "geolocation" | "nominatim" | "approximate"
+    isDefault: boolean("is_default").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index("user_addresses_user_idx").on(t.userId)]
+);
+
+// ---------------------------------------------------------------------------
 // api_tokens
 // ---------------------------------------------------------------------------
 
