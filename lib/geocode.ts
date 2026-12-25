@@ -11,6 +11,7 @@
 
 import { normalizeCity } from "./profile";
 import {
+  CITY_PINCODE_PREFIXES,
   extractIndianPincode,
   MAX_CITY_DISTANCE_KM,
   validateCoordsWithinCity,
@@ -254,4 +255,47 @@ export async function geocodeAddressServerSide(
     found: false,
     attempts,
   };
+}
+
+/**
+ * Searches the other supported cities (excluding the selected city) when an
+ * area wasn't found inside the selected city. Returns the first matching city
+ * within 40 km of that city's centre, or null if found nowhere.
+ */
+export async function findAreaInOtherCities(
+  addressLine: string,
+  excludedCity: string
+): Promise<{
+  city: string;
+  lat: number;
+  lng: number;
+  displayName?: string;
+  distanceKm: number | null;
+} | null> {
+  const excludedCanonical = normalizeCity(excludedCity).canonical;
+  const trimmed = addressLine.trim();
+  if (!trimmed) return null;
+
+  for (const candidateCity of Object.keys(CITY_PINCODE_PREFIXES)) {
+    if (candidateCity === excludedCanonical) continue;
+    const cityNorm = normalizeCity(candidateCity);
+    const result = await queryNominatim(
+      "area+city",
+      `${trimmed}, ${cityNorm.canonical}, India`,
+      cityNorm.canonical,
+      cityNorm.lat,
+      cityNorm.lng
+    );
+    if (result.accepted && result.lat !== undefined && result.lng !== undefined) {
+      return {
+        city: cityNorm.canonical,
+        lat: result.lat,
+        lng: result.lng,
+        displayName: result.displayName,
+        distanceKm: result.topResult?.distanceKm ?? null,
+      };
+    }
+  }
+
+  return null;
 }

@@ -39,6 +39,10 @@ export default function DeliveryAddressBar({
   const [geoMessage, setGeoMessage] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [citySwitchPrompt, setCitySwitchPrompt] = useState<{
+    detectedCity: string;
+    message: string;
+  } | null>(null);
 
   const loadAddresses = useCallback(async () => {
     try {
@@ -131,19 +135,15 @@ export default function DeliveryAddressBar({
     setShowForm(true);
   }
 
-  async function handleSaveAddress(e: React.FormEvent) {
-    e.preventDefault();
+  async function submitAddress(targetCity: string) {
     setError("");
-    if (addressLine.trim().length < 10) {
-      setError("Please enter house/flat and street details (at least 10 characters).");
-      return;
-    }
+    setCitySwitchPrompt(null);
     setSaving(true);
     try {
       const payload: Record<string, unknown> = {
         label,
         addressLine: addressLine.trim(),
-        city,
+        city: targetCity,
         isDefault: true,
       };
       if (coords) {
@@ -165,6 +165,13 @@ export default function DeliveryAddressBar({
 
       const data = await res.json();
       if (!res.ok) {
+        if (data.code === "CITY_SWITCH_REQUIRED" && data.detectedCity) {
+          setCitySwitchPrompt({
+            detectedCity: String(data.detectedCity),
+            message: String(data.error || `Change city to ${data.detectedCity}?`),
+          });
+          return;
+        }
         setError(data.error || "Could not save address.");
         return;
       }
@@ -179,11 +186,21 @@ export default function DeliveryAddressBar({
       setOpenPicker(false);
       setCoords(null);
       setGeoMessage("");
+      setCitySwitchPrompt(null);
     } catch {
       setError("Could not save address. Please try again.");
     } finally {
       setSaving(false);
     }
+  }
+
+  async function handleSaveAddress(e: React.FormEvent) {
+    e.preventDefault();
+    if (addressLine.trim().length < 10) {
+      setError("Please enter house/flat and street details (at least 10 characters).");
+      return;
+    }
+    await submitAddress(city);
   }
 
   async function handleSetDefault(addr: SavedAddress) {
@@ -237,16 +254,13 @@ export default function DeliveryAddressBar({
     <div className="px-5 py-2.5 border-b border-neutral-200 bg-white text-xs text-neutral-700">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0 flex items-center gap-2">
-          <span className="font-bold text-neutral-950 shrink-0">Deliver to:</span>
+          <span className="font-bold text-neutral-950 shrink-0">
+            Ordering in {selected?.city || fallbackCity || "your city"}:
+          </span>
           {selected ? (
             <span className="truncate">
               <strong className="text-neutral-900">{selected.label}</strong> ·{" "}
-              {selected.addressLine}, {selected.city}
-              {selected.locationSource === "approximate" && (
-                <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-semibold">
-                  approximate
-                </span>
-              )}
+              {selected.addressLine}
             </span>
           ) : (
             <span className="text-neutral-500">No delivery address selected</span>
@@ -291,6 +305,35 @@ export default function DeliveryAddressBar({
             <p className="text-[11px] text-red-700 bg-red-50 border border-red-200 rounded-lg px-2.5 py-1.5">
               {error}
             </p>
+          )}
+
+          {citySwitchPrompt && (
+            <div className="text-[11px] text-amber-950 bg-amber-50 border border-amber-300 rounded-lg px-3 py-2.5 space-y-2">
+              <p className="font-medium">
+                {citySwitchPrompt.message} Switching cities will clear your cart.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => {
+                    const nextCity = citySwitchPrompt.detectedCity;
+                    setCity(nextCity);
+                    submitAddress(nextCity);
+                  }}
+                  className="px-3 py-1 rounded-lg bg-[#F25C05] hover:bg-[#D95004] text-white font-semibold cursor-pointer"
+                >
+                  Yes, switch to {citySwitchPrompt.detectedCity}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCitySwitchPrompt(null)}
+                  className="px-3 py-1 rounded-lg border border-neutral-300 bg-white text-neutral-700 font-semibold cursor-pointer"
+                >
+                  No, fix address
+                </button>
+              </div>
+            </div>
           )}
 
           {addresses.length > 0 && !showForm && (

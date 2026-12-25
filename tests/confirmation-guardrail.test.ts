@@ -18,6 +18,12 @@ describe("isExplicitConfirmationMessage", () => {
     }
   });
 
+  it("rejects city names as order confirmations", () => {
+    for (const msg of ["Hyderabad", "Bengaluru", "Mumbai", "Delhi", "Chennai", "Pune"]) {
+      assert.equal(isExplicitConfirmationMessage(msg), false, `Expected false for "${msg}"`);
+    }
+  });
+
   it("rejects conditional edits and questions", () => {
     for (const msg of [
       "ok, but change the quantity to 2",

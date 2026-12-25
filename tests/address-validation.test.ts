@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {
   detectLocalityCityMismatch,
   extractIndianPincode,
+  findCityForCoords,
+  findCityForPincode,
   validateCoordsWithinCity,
   validatePincodeForCity,
 } from "../lib/address-validation";
@@ -61,5 +63,22 @@ describe("address-validation", () => {
     assert.match(hybInBlr.error ?? "", /40 km/i);
     // Gachibowli (~12 km from Hyderabad centre) -> OK
     assert.equal(validateCoordsWithinCity(17.4401, 78.3489, "Hyderabad").valid, true);
+  });
+
+  it("maps coordinates and pincodes to the correct served city or null if not served", () => {
+    assert.equal(findCityForCoords(12.9357, 77.6241)?.city, "Bengaluru");
+    assert.equal(findCityForCoords(17.4401, 78.3489)?.city, "Hyderabad");
+    // Jaipur (~260 km from Delhi) -> not served
+    assert.equal(findCityForCoords(26.9124, 75.7873), null);
+
+    assert.equal(findCityForPincode("500032"), "Hyderabad");
+    assert.equal(findCityForPincode("560034"), "Bengaluru");
+    assert.equal(findCityForPincode("302001"), null);
+  });
+
+  it("catches typo variants like gacchibowli, secendrabad under Bengaluru", () => {
+    const res = detectLocalityCityMismatch("gacchibowli, secendrabad", "Bengaluru");
+    assert.equal(res.valid, false);
+    assert.equal(res.matchedCity, "Hyderabad");
   });
 });

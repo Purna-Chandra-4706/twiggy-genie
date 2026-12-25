@@ -152,6 +152,36 @@ export function detectLocalityCityMismatch(
   return { valid: true };
 }
 
+export function findCityForCoords(
+  lat: number,
+  lng: number,
+  maxDistanceKm: number = MAX_CITY_DISTANCE_KM
+): { city: string; distanceKm: number } | null {
+  let closest: { city: string; distanceKm: number } | null = null;
+
+  for (const cityName of Object.keys(CITY_PINCODE_PREFIXES)) {
+    const cityNorm = normalizeCity(cityName);
+    if (cityNorm.lat === null || cityNorm.lng === null) continue;
+    const distanceKm =
+      Math.round(calculateDistanceKm(cityNorm.lat, cityNorm.lng, lat, lng) * 10) / 10;
+    if (distanceKm <= maxDistanceKm) {
+      if (!closest || distanceKm < closest.distanceKm) {
+        closest = { city: cityNorm.canonical, distanceKm };
+      }
+    }
+  }
+
+  return closest;
+}
+
+export function findCityForPincode(pincode: string): string | null {
+  const prefix = pincode.slice(0, 3);
+  for (const [city, prefixes] of Object.entries(CITY_PINCODE_PREFIXES)) {
+    if (prefixes.includes(prefix)) return city;
+  }
+  return null;
+}
+
 export function validateCoordsWithinCity(
   lat: number,
   lng: number,

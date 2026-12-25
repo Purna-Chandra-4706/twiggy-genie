@@ -12,11 +12,14 @@ import { eq } from "drizzle-orm";
 import { db, userAddresses } from "@/db";
 import { getAuthenticatedUser } from "@/lib/get-auth-user";
 import { normalizeCity } from "@/lib/profile";
-import { geocodeAddressServerSide } from "@/lib/geocode";
+import { findAreaInOtherCities, geocodeAddressServerSide } from "@/lib/geocode";
 import {
   detectLocalityCityMismatch,
-  requirePincodeForCity,
+  extractIndianPincode,
+  findCityForCoords,
+  findCityForPincode,
   validateCoordsWithinCity,
+  validatePincodeForCity,
 } from "@/lib/address-validation";
 import {
   clearUserCart,
@@ -91,24 +94,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // Server-side pincode (REQUIRED) and locality checks against selected city
-  const pinCheck = requirePincodeForCity(addressLine, cityNorm.canonical);
-  if (!pinCheck.valid) {
-    return NextResponse.json(
-      { error: pinCheck.error, code: pinCheck.code ?? "PINCODE_INVALID" },
-      { status: 400 }
-    );
-  }
-
-  const localityCheck = detectLocalityCityMismatch(addressLine, cityNorm.canonical);
-  if (!localityCheck.valid) {
-    return NextResponse.json(
-      { error: localityCheck.error, code: "ADDRESS_CITY_MISMATCH" },
-      { status: 400 }
-    );
-  }
-
-  // Use browser geolocation coordinates if provided; otherwise geocode server-side with Nominatim
+  // 1. Check browser geolocation coordinates first (if provided)
   let lat: number | null = null;
   let lng: number | null = null;
   let locationSource: "geolocation" | "nominatim" = "nominatim";
@@ -121,32 +107,91 @@ export async function POST(req: NextRequest) {
   ) {
     const distCheck = validateCoordsWithinCity(body.lat, body.lng, cityNorm.canonical);
     if (!distCheck.valid) {
+      const otherCity = findCityForCoords(body.lat, body.lng);
+      if (otherCity) {
+        return NextResponse.json(
+          {
+            error: `Your current location isn't in ${cityNorm.canonical}. It's in ${otherCity.city}. Change city?`,
+            code: "CITY_SWITCH_REQUIRED",
+            detectedCity: otherCity.city,
+          },
+          { status: 409 }
+        );
+      }
       return NextResponse.json(
-        { error: distCheck.error, code: "LOCATION_OUTSIDE_CITY" },
-        { status: 400 }
+        {
+          error:
+            "This location is not served. Twiggy Genie currently delivers in Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, and Pune.",
+          code: "CITY_NOT_SERVED",
+        },
+        { status: 422 }
       );
     }
     lat = body.lat;
     lng = body.lng;
     locationSource = "geolocation";
   } else {
-    const geo = await geocodeAddressServerSide(addressLine, cityNorm.canonical);
-    if (geo.found && geo.lat !== null && geo.lng !== null) {
-      const distCheck = validateCoordsWithinCity(geo.lat, geo.lng, cityNorm.canonical);
-      if (!distCheck.valid) {
+    // 2. If pincode is present and belongs to another served city, ask to switch
+    const pinCheck = validatePincodeForCity(addressLine, cityNorm.canonical);
+    if (!pinCheck.valid && pinCheck.pincode) {
+      const detectedCity = findCityForPincode(pinCheck.pincode);
+      if (detectedCity && detectedCity !== cityNorm.canonical) {
         return NextResponse.json(
-          { error: distCheck.error, code: "ADDRESS_OUTSIDE_CITY" },
-          { status: 400 }
+          {
+            error: `Pincode ${pinCheck.pincode} isn't in ${cityNorm.canonical}. It's in ${detectedCity}. Change city?`,
+            code: "CITY_SWITCH_REQUIRED",
+            detectedCity,
+          },
+          { status: 409 }
         );
       }
+      return NextResponse.json(
+        { error: pinCheck.error, code: "PINCODE_CITY_MISMATCH" },
+        { status: 400 }
+      );
+    }
+
+    // 3. Check well-known locality mismatch (handles typos like gacchibowli / secendrabad)
+    const localityCheck = detectLocalityCityMismatch(addressLine, cityNorm.canonical);
+    if (!localityCheck.valid && localityCheck.matchedCity) {
+      return NextResponse.json(
+        {
+          error: `${addressLine.split(",")[0].trim()} isn't in ${cityNorm.canonical}. It's in ${localityCheck.matchedCity}. Change city?`,
+          code: "CITY_SWITCH_REQUIRED",
+          detectedCity: localityCheck.matchedCity,
+        },
+        { status: 409 }
+      );
+    }
+
+    // 4. Search inside the selected city (within 40 km)
+    const geo = await geocodeAddressServerSide(addressLine, cityNorm.canonical);
+    if (geo.found && geo.lat !== null && geo.lng !== null) {
       lat = geo.lat;
       lng = geo.lng;
       locationSource = "nominatim";
     } else {
+      // 5. Not found in selected city -> check the other 5 supported cities
+      const otherMatch = await findAreaInOtherCities(addressLine, cityNorm.canonical);
+      if (otherMatch) {
+        return NextResponse.json(
+          {
+            error: `${addressLine.split(",")[0].trim()} isn't in ${cityNorm.canonical}. It's in ${otherMatch.city}. Change city?`,
+            code: "CITY_SWITCH_REQUIRED",
+            detectedCity: otherMatch.city,
+          },
+          { status: 409 }
+        );
+      }
+
+      // 6. Found nowhere -> ask to check the area or add a pincode (never silently use city centre)
+      const hasPincode = Boolean(extractIndianPincode(addressLine));
       return NextResponse.json(
         {
-          error: `We couldn't find this area in ${cityNorm.canonical}. Please correct the address or use your current location.`,
-          code: "AREA_NOT_FOUND_IN_CITY",
+          error: hasPincode
+            ? `We couldn't find this area in ${cityNorm.canonical} or any other served city. Please check the address spelling or use your current location.`
+            : `We couldn't find this area in ${cityNorm.canonical}. Please check the area spelling, add a 6-digit pincode, or use your current location.`,
+          code: "AREA_NOT_FOUND",
         },
         { status: 422 }
       );
