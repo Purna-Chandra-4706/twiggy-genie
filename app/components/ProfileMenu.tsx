@@ -108,6 +108,29 @@ export default function ProfileMenu({ onLogout }: ProfileMenuProps) {
           </Link>
 
           <Link
+            href="/mcp-access"
+            role="menuitem"
+            onClick={() => setOpen(false)}
+            className="flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-neutral-800 hover:bg-orange-50 hover:text-[#D95004] transition"
+          >
+            <svg
+              className="w-4 h-4 shrink-0"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="7.5" cy="15.5" r="5.5" />
+              <path d="m21 2-9.6 9.6" />
+              <path d="m15.5 7.5 3 3L22 7l-3-3" />
+            </svg>
+            <span>MCP access</span>
+          </Link>
+
+          <Link
             href="/favorites"
             role="menuitem"
             onClick={() => setOpen(false)}

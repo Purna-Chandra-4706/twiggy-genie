@@ -43,6 +43,14 @@ describe("detectAllergensInText", () => {
     assert.deepEqual([...detectAllergensInText("I want prawn curry")], []);
   });
 
+  it("detects Hinglish allergen terms like mungfali", () => {
+    assert.deepEqual([...detectAllergensInText("bina mungfali please")], ["peanut"]);
+    assert.deepEqual([...detectAllergensInText("mungfali nahi chahiye")], ["peanut"]);
+    assert.deepEqual([...detectAllergensInText("mujhe moongfali se allergy hai")], ["peanut"]);
+    assert.deepEqual([...detectAllergensInText("bina kaju aur doodh")], ["dairy", "tree_nut"]);
+    assert.deepEqual([...detectAllergensInText("jhinga nahi")], ["shellfish"]);
+  });
+
   it("scans only user messages in conversation history", () => {
     const result = detectAllergensInHistory([
       { role: "assistant", content: "This dish has no peanuts." },

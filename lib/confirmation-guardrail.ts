@@ -17,10 +17,10 @@ export interface GuardrailMessage {
 }
 
 const DISQUALIFYING_RE =
-  /\b(no|nope|nah|don't|dont|do not|cancel|stop|wait|hold on|not yet|never\s*mind|abort|but|however|instead|change|swap|remove|replace|edit|make it|actually|except|unless)\b/i;
+  /\b(no|nope|nah|don't|dont|do not|cancel|stop|wait|hold on|not yet|never\s*mind|abort|but|however|instead|change|swap|remove|replace|edit|make it|actually|except|unless|nahi|nahin|mat|mat\s+karo|ruko|ruk\s+jao|band\s+karo|rehne\s+do|badlo|badal|alag|lekin|par|baad\s+mein)\b/i;
 
 const EXPLICIT_CONFIRM_RE =
-  /\b(yes|yeah|yep|yup|confirm(?:ed)?|go ahead|proceed|place\s+(?:the\s+|my\s+)?order|place\s+it|book\s+it|order\s+it|sure|ok(?:ay)?)\b/i;
+  /\b(yes|yeah|yep|yup|confirm(?:ed)?|go ahead|proceed|place\s+(?:the\s+|my\s+)?order|place\s+it|book\s+it|order\s+it|sure|ok(?:ay)?|haan|haanji|ha|ji\s+haan|theek\s+hai|kar\s+do|order\s+kar\s+do|bhej\s+do)\b/i;
 
 const PREVIEW_TEXT_RE =
   /(preview|confirm|₹|total|eta|address)/i;

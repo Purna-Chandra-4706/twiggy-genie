@@ -24,6 +24,15 @@ describe("isExplicitConfirmationMessage", () => {
     }
   });
 
+  it("supports Hinglish confirmations and rejects Hinglish negations/edits", () => {
+    for (const msg of ["haan", "Haanji", "ji haan", "theek hai", "order kar do"]) {
+      assert.equal(isExplicitConfirmationMessage(msg), true, `Expected true for "${msg}"`);
+    }
+    for (const msg of ["nahi", "nahin", "mat karo", "haan par badlo", "ruko", "hmm", "baad mein"]) {
+      assert.equal(isExplicitConfirmationMessage(msg), false, `Expected false for "${msg}"`);
+    }
+  });
+
   it("rejects conditional edits and questions", () => {
     for (const msg of [
       "ok, but change the quantity to 2",

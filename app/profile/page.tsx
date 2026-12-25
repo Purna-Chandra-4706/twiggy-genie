@@ -27,11 +27,6 @@ interface Profile {
   budget: number;
 }
 
-interface Token {
-  id: string;
-  expiresAt: string;
-  createdAt: string;
-}
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -50,17 +45,9 @@ export default function ProfilePage() {
     budget: 500,
   });
 
-  // Token state
-  const [tokens, setTokens] = useState<Token[]>([]);
-  const [tokensLoading, setTokensLoading] = useState(false);
-  const [tokenError, setTokenError] = useState("");
-  const [newToken, setNewToken] = useState<string | null>(null);
-  const [tokenCreating, setTokenCreating] = useState(false);
-  const [revoking, setRevoking] = useState<string | null>(null);
 
   useEffect(() => {
     fetchProfile();
-    fetchTokens();
   }, []);
 
   async function fetchProfile() {
@@ -91,21 +78,6 @@ export default function ProfilePage() {
     }
   }
 
-  async function fetchTokens() {
-    setTokensLoading(true);
-    setTokenError("");
-    try {
-      const res = await fetch("/api/tokens");
-      if (res.ok) {
-        const data = await res.json();
-        setTokens(Array.isArray(data) ? data : []);
-      }
-    } catch {
-      // Non-fatal
-    } finally {
-      setTokensLoading(false);
-    }
-  }
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -152,50 +124,7 @@ export default function ProfilePage() {
     }
   }
 
-  async function handleCreateToken() {
-    if (!profile) return;
-    setTokenCreating(true);
-    setTokenError("");
-    setNewToken(null);
-    try {
-      const res = await fetch("/api/tokens", {
-        method: "POST",
-      });
-      if (!res.ok) {
-        const data = await res.json();
-        setTokenError(data.error || "Could not create token");
-        return;
-      }
-      const data = await res.json();
-      setNewToken(data.token);
-      await fetchTokens();
-    } catch {
-      setTokenError("Could not create token. Please try again.");
-    } finally {
-      setTokenCreating(false);
-    }
-  }
 
-  async function handleRevokeToken(tokenId: string) {
-    setRevoking(tokenId);
-    setTokenError("");
-    try {
-      const res = await fetch(`/api/tokens/${encodeURIComponent(tokenId)}`, {
-        method: "DELETE",
-      });
-      if (!res.ok) {
-        const data = await res.json();
-        setTokenError(data.error || "Could not revoke token");
-        return;
-      }
-      setTokens((prev) => prev.filter((t) => t.id !== tokenId));
-      if (newToken) setNewToken(null);
-    } catch {
-      setTokenError("Could not revoke token.");
-    } finally {
-      setRevoking(null);
-    }
-  }
 
   function toggleAllergen(value: string) {
     setFormData((prev) => ({
@@ -455,61 +384,17 @@ export default function ProfilePage() {
             )}
           </div>
 
-          {/* API Token section */}
-          <div className="bg-white rounded-2xl border border-neutral-200 shadow-sm p-6 sm:p-8">
-            <h2 className="text-lg font-bold text-neutral-950 mb-4">API / MCP Token</h2>
-
-            {tokenError && (
-              <div className="bg-red-50 border border-red-200 text-red-700 px-3 py-2 rounded-xl text-sm mb-3">
-                {tokenError}
-              </div>
-            )}
-
-            {newToken && (
-              <div className="bg-green-50 border border-green-200 rounded-xl p-4 mb-4">
-                <p className="text-xs font-semibold text-green-800 mb-1">New token (copy now — shown once):</p>
-                <code className="block break-all text-xs text-green-900 font-mono bg-green-100 p-2 rounded-lg">
-                  {newToken}
-                </code>
-              </div>
-            )}
-
-            {tokensLoading ? (
-              <p className="text-sm text-neutral-500">Loading tokens...</p>
-            ) : tokens.length === 0 ? (
-              <p className="text-sm text-neutral-500 mb-4">No active token.</p>
-            ) : (
-              <ul className="space-y-2 mb-4">
-                {tokens.map((t) => (
-                  <li
-                    key={t.id}
-                    className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl bg-neutral-50 border border-neutral-200"
-                  >
-                    <div className="text-xs text-neutral-700">
-                      <p className="font-semibold">Created: {new Date(t.createdAt).toLocaleDateString()}</p>
-                      <p className="text-neutral-500">Expires: {new Date(t.expiresAt).toLocaleDateString()}</p>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={revoking === t.id}
-                      onClick={() => handleRevokeToken(t.id)}
-                      className="px-3 py-1.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-semibold hover:bg-red-100 transition cursor-pointer disabled:opacity-50"
-                    >
-                      {revoking === t.id ? "Revoking..." : "Revoke"}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-
-            <button
-              type="button"
-              disabled={tokenCreating}
-              onClick={handleCreateToken}
-              className="w-full bg-neutral-950 hover:bg-neutral-800 disabled:bg-neutral-400 text-white font-semibold py-2.5 rounded-xl transition cursor-pointer"
+          <div className="bg-white rounded-2xl border border-neutral-200 shadow-sm p-5 flex items-center justify-between gap-3">
+            <div className="text-sm">
+              <p className="font-bold text-neutral-950">MCP Access</p>
+              <p className="text-neutral-600 text-xs">Manage personal Bearer tokens and connection steps.</p>
+            </div>
+            <Link
+              href="/mcp-access"
+              className="px-4 py-2 rounded-xl bg-neutral-950 hover:bg-neutral-800 text-white text-xs font-semibold transition shrink-0"
             >
-              {tokenCreating ? "Creating..." : "Create API Token"}
-            </button>
+              Open MCP access
+            </Link>
           </div>
 
           <div className="text-center">

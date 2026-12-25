@@ -5,6 +5,10 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import AuthDrawer from "./components/AuthDrawer";
 import ProfileMenu from "./components/ProfileMenu";
+import {
+  DEFAULT_TIME_SUGGESTIONS,
+  getTimeOfDaySuggestions,
+} from "@/lib/time-suggestions";
 
 const CITY_COORDS: Array<{ name: string; lat: number; lng: number }> = [
   { name: "Bengaluru", lat: 12.9716, lng: 77.5946 },
@@ -44,6 +48,10 @@ type AuthState = "loading" | "signed-in" | "signed-out";
 export default function Home() {
   const router = useRouter();
   const [authState, setAuthState] = useState<AuthState>("loading");
+  const [timeSuggestions, setTimeSuggestions] = useState(DEFAULT_TIME_SUGGESTIONS);
+  useEffect(() => {
+    setTimeSuggestions(getTimeOfDaySuggestions());
+  }, []);
   const [city, setCity] = useState("Bengaluru");
   const [craving, setCraving] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -437,18 +445,26 @@ export default function Home() {
               </div>
             </form>
 
-            {/* Example craving chips */}
-            <div className="mt-5 flex flex-wrap justify-center gap-2.5 max-w-[840px] mx-auto">
-              {[
-                "Spicy veg under ₹300",
-                "Biryani in 30 minutes",
-                "Jain dinner",
-                "No-peanut snacks",
-              ].map((example) => (
+            {/* IST time-of-day craving chips */}
+            <p className="mt-5 text-[11px] font-bold uppercase tracking-wider text-white/85">
+              {timeSuggestions.label}
+            </p>
+            <div className="mt-2.5 flex flex-wrap justify-center gap-2.5 max-w-[840px] mx-auto">
+              {timeSuggestions.chips.map((example) => (
                 <button
                   key={example}
                   type="button"
-                  onClick={() => setCraving(example)}
+                  onClick={() => {
+                    setCraving(example);
+                    if (authState === "signed-in") {
+                      const params = new URLSearchParams();
+                      params.set("q", example);
+                      if (city) params.set("city", city);
+                      router.push(`/chat?${params.toString()}`);
+                    } else {
+                      setDrawerOpen(true);
+                    }
+                  }}
                   className="px-4 py-2 rounded-full bg-white/18 hover:bg-white/30 border border-white/40 text-white text-xs sm:text-sm font-medium transition cursor-pointer"
                 >
                   {example}

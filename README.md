@@ -55,7 +55,7 @@ Open `http://localhost:3000`.
 ### 5. Run tests & build
 ```bash
 # Unit tests (offline)
-npx tsx --test tests/commerce-rules.test.ts tests/confirmation-guardrail.test.ts tests/allergen-detection.test.ts tests/price-limit.test.ts
+npx tsx --test tests/commerce-rules.test.ts tests/confirmation-guardrail.test.ts tests/allergen-detection.test.ts tests/price-limit.test.ts tests/address-validation.test.ts tests/time-suggestions.test.ts
 
 # Integration & direct confirmation E2E tests (requires DATABASE_URL in .env.local)
 npx tsx --env-file=.env.local --test tests/commerce-integration.test.ts tests/direct-confirmation.test.ts
@@ -211,6 +211,9 @@ Full JSON report saved to `tests/eval-results.json`.
 | **M6** | End-to-end eval script (25+ intents) | **Done** | `scripts/run-evals.ts` — **23/25 (92%)** pass (`23/23` completed, `2` rate-limited), **0 constraint violations**, report in `tests/eval-results.json` |
 | **UI** | Home page, slide-over auth drawer, login/signup/profile/setup | **Done** | Branded Twiggy Genie UI with Figtree font, `/setup` onboarding, and `/profile` MCP token create/list/revoke |
 | **UI** | In-app chat, live cart & order preview | **Done** | Split-pane `/chat` UI wired to streaming `/api/chat` and `/api/cart` |
+| **UI** | Dedicated MCP access page (`/mcp-access`) | **Done** | Login-required page moved out of `/profile`; shows `/mcp` URL, connection steps, and token create/list/revoke |
+| **Bonus** | Time-of-day suggestion chips (IST) | **Done** | `lib/time-suggestions.ts` adapts chips for morning/lunch/evening/dinner IST on `/` and `/chat` |
+| **Bonus** | Hinglish ordering & guardrails | **Done** | Genie mirrors Hinglish; server guardrails understand `haan`/`nahi`/`mat karo` confirmations and `mungfali`/`kaju`/`doodh`/`jhinga` allergens |
 | **UI** | Standalone order history & tracking page (`/orders`) | **Done** | Shows user orders, status badges, and cancel action before `OUT_FOR_DELIVERY` |
 
 ---

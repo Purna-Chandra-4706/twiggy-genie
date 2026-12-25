@@ -12,16 +12,26 @@ export const ALLERGEN_VARIANTS: Record<string, string> = {
   peanut: "peanut",
   groundnut: "peanut",
   groundnuts: "peanut",
+  mungfali: "peanut",
+  moongfali: "peanut",
+  singdana: "peanut",
+  shengdana: "peanut",
   milk: "dairy",
   lactose: "dairy",
   cheese: "dairy",
   butter: "dairy",
   dairy: "dairy",
+  doodh: "dairy",
+  dudh: "dairy",
+  malai: "dairy",
+  makhan: "dairy",
   wheat: "gluten",
   bread: "gluten",
   flour: "gluten",
   maida: "gluten",
   atta: "gluten",
+  gehu: "gluten",
+  gehun: "gluten",
   gluten: "gluten",
   "tree nuts": "tree_nut",
   "tree nut": "tree_nut",
@@ -29,21 +39,29 @@ export const ALLERGEN_VARIANTS: Record<string, string> = {
   nuts: "tree_nut",
   cashew: "tree_nut",
   cashews: "tree_nut",
+  kaju: "tree_nut",
   almond: "tree_nut",
   almonds: "tree_nut",
+  badam: "tree_nut",
   pistachio: "tree_nut",
   pistachios: "tree_nut",
+  pista: "tree_nut",
   walnut: "tree_nut",
   walnuts: "tree_nut",
+  akhrot: "tree_nut",
   hazelnut: "tree_nut",
   hazelnuts: "tree_nut",
   egg: "egg",
   eggs: "egg",
+  anda: "egg",
+  ande: "egg",
   soy: "soy",
   tofu: "soy",
   soya: "soy",
   prawn: "shellfish",
   prawns: "shellfish",
+  jhinga: "shellfish",
+  jheenga: "shellfish",
   crab: "shellfish",
   lobster: "shellfish",
   shrimp: "shellfish",
@@ -62,7 +80,7 @@ const VARIANT_GROUP = VARIANT_KEYS.map((k) =>
 //    "no dairy or soy", "without added egg"). Does NOT cross arbitrary words
 //    like "no problem, I love dairy".
 const ADJACENT_NEGATION_RE = new RegExp(
-  `\\b(?:no|without|avoid|free\\s+of|skip)\\s+(?:any\\s+|added\\s+|extra\\s+)?((?:${VARIANT_GROUP})(?:\\s*(?:,|and|or|&)\\s*(?:${VARIANT_GROUP}))*)\\b`,
+  `\\b(?:no|without|avoid|free\\s+of|skip|bina)\\s+(?:any\\s+|added\\s+|extra\\s+)?((?:${VARIANT_GROUP})(?:\\s*(?:,|and|or|aur|&)\\s*(?:${VARIANT_GROUP}))*)\\b`,
   "gi"
 );
 
@@ -73,9 +91,9 @@ const EXPLICIT_ALLERGY_RE = new RegExp(
   "gi"
 );
 
-// 3. Trailing "<allergen> allergy/intolerance" (e.g. "peanut allergy", "lactose intolerant")
+// 3. Trailing "<allergen> allergy/intolerance" (e.g. "peanut allergy", "lactose intolerant", "mungfali nahi")
 const TRAILING_ALLERGY_RE = new RegExp(
-  `\\b(${VARIANT_GROUP})[-\\s]+(?:allergy|allergies|intoleran(?:t|ce)|free)\\b`,
+  `\\b(${VARIANT_GROUP})[-\\s]+(?:allergy|allergies|intoleran(?:t|ce)|free|se\\s+allergy|nahi|nahin|mat)\\b`,
   "gi"
 );
 

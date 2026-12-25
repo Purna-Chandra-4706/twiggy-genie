@@ -5,6 +5,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import ProfileMenu from "../components/ProfileMenu";
 import DeliveryAddressBar, { type SavedAddress } from "../components/DeliveryAddressBar";
+import {
+  DEFAULT_TIME_SUGGESTIONS,
+  getTimeOfDaySuggestions,
+} from "@/lib/time-suggestions";
 
 interface ToolTraceEntry {
   name: string;
@@ -170,6 +174,10 @@ function ChatContent() {
   const [missingProfileFields, setMissingProfileFields] = useState<string[]>([]);
   const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
   const [addressWarning, setAddressWarning] = useState<string>("");
+  const [timeSuggestions, setTimeSuggestions] = useState(DEFAULT_TIME_SUGGESTIONS);
+  useEffect(() => {
+    setTimeSuggestions(getTimeOfDaySuggestions());
+  }, []);
 
   const loadCart = useCallback(async () => {
     try {
@@ -695,8 +703,11 @@ function ChatContent() {
                     allergens in code, and always shows a preview before placing
                     an order.
                   </p>
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-neutral-500 mb-2">
+                    {timeSuggestions.label}
+                  </p>
                   <div className="flex flex-wrap gap-2 justify-center">
-                    {STARTER_PROMPTS.map((prompt) => (
+                    {timeSuggestions.chips.map((prompt) => (
                       <button
                         key={prompt}
                         type="button"
