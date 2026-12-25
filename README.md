@@ -3,7 +3,12 @@
 Food ordering backend, remote MCP server, and AI web agent built for safe ordering across 6 Indian cities (Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune).
 
 ### What I Built
-Twiggy Genie is a full-stack food ordering app with a Next.js + Neon Postgres backend, a stateless remote MCP server (`/mcp`, 8 typed tools, Bearer auth), and Genie, an in-app Gemini ordering agent that reuses those exact MCP tools. All safety rules live in server code: diet/allergen enforcement, IST open-hours checks, prompt-injection stripping, single-use cart-bound confirmation IDs, cross-round explicit-yes checks, and a second confirmation above ₹2,000. Authenticated users get `/setup`, `/profile` (with MCP token creation & revocation), `/chat` (streaming + live cart), and `/orders` (history + tracking + cancel).
+Twiggy Genie pairs a Next.js + Neon Postgres commerce backend with a stateless remote MCP server (`/mcp`, 8 typed tools, Bearer auth) and Genie, an in-app Gemini ordering agent that reuses those exact tools.
+All safety rules run in server code: diet/allergen blocks, IST open hours, prompt-injection stripping, request price limits, single-use confirmation IDs, direct server-side `"yes"` order placement, and a second `"yes"` above ₹2,000.
+Includes `/setup`, `/profile` (MCP tokens), `/chat` (streaming, live cart, saved addresses), and `/orders` (history, tracking, cancel).
+
+### Live Link
+> **Live URL:** _`<add your Vercel URL after deployment>`_
 
 ### Demo Login
 Use this pre-configured demo account (synthetic email, complete profile):
@@ -50,10 +55,10 @@ Open `http://localhost:3000`.
 ### 5. Run tests & build
 ```bash
 # Unit tests (offline)
-npx tsx --test tests/commerce-rules.test.ts
+npx tsx --test tests/commerce-rules.test.ts tests/confirmation-guardrail.test.ts tests/allergen-detection.test.ts tests/price-limit.test.ts
 
-# Integration tests (requires DATABASE_URL in .env.local)
-npx tsx --env-file=.env.local --test tests/commerce-integration.test.ts
+# Integration & direct confirmation E2E tests (requires DATABASE_URL in .env.local)
+npx tsx --env-file=.env.local --test tests/commerce-integration.test.ts tests/direct-confirmation.test.ts
 
 # MCP server end-to-end tests (requires dev server running on localhost:3000 + DATABASE_URL)
 npx tsx --env-file=.env.local --test tests/mcp-server.test.ts
@@ -176,6 +181,7 @@ Full JSON report saved to `tests/eval-results.json`.
   - **What happened:** The agent couldn't find any veg paneer biryani in Pune at the currently open restaurants and repeated `search_restaurants` 6 times, hitting `MAX_TOOL_ROUNDS = 8`. On re-test after prompt/round fixes it politely offered safe alternatives (`cartTotal: 0`), but the grader's `asks_again_above_2000` check still marked it failed even though no item was added and the ₹2,000 threshold was never reached.
   - **What changed:** Bumped `MAX_TOOL_ROUNDS` to `10` with a rule against repeating speculative searches, and updated the grader to only apply `asks_again_above_2000` when `cartTotal > ₹2,000` or an order was placed (waived with a note if no matching dish exists). Server-side `place_order` still requires `confirmHighValue: true` whenever the actual total exceeds ₹2,000.
   - **Honest result (`tests/eval-results.json`):** `23 / 25 (92.0%)`, **0 constraint violations**, with `#24` and `#25` hitting Gemini free-tier rate limits (`429`/`503`). A subsequent full re-run attempt also hit sustained Gemini rate limiting and was stopped so the valid `tests/eval-results.json` was preserved.
+  - **Note:** Code changed after this eval run (added single-preview loop stop, direct server-side `"yes"` confirmation in `lib/pending-confirmation.ts`, request price limits in `lib/price-limit.ts`, profile completeness check in `addToCart`, and saved delivery addresses in `user_addresses`). Evals were not re-run due to Gemini free-tier quota limits.
 
 ---
 

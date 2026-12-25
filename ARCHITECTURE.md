@@ -1,6 +1,6 @@
 # Twiggy Genie — Architecture & Design
 
-**Last Updated:** 2026-12-24 | **Status:** M1–M6 implemented. Latest additions: single `preview_order` loop stop, server-enforced request price limits (`lib/price-limit.ts`), setup-only-after-signup with chat banner & `PROFILE_INCOMPLETE` guard in `addToCart`, UTF-8 cleanup, and saved delivery addresses (`user_addresses`, `/api/addresses`, `lib/geocode.ts` Nominatim + browser geolocation).
+**Last Updated:** 2026-12-25 | **Status:** M1–M6 implemented. Includes `/setup`, `/profile` (MCP token CRUD via `/api/tokens`), `/chat` (streaming, live cart, saved addresses), `/orders`, direct server-side `"yes"` confirmation (`lib/pending-confirmation.ts`), request price limit enforcement (`lib/price-limit.ts`), narrow allergen detection (`lib/allergen-detection.ts`), and saved addresses (`user_addresses`, `/api/addresses`, `lib/geocode.ts`).
 
 ---
 
@@ -136,6 +136,9 @@ All rules live in `lib/commerce-rules.ts` and `lib/commerce.ts` (never relied on
 6. **High-Value Second Confirmation**: Orders with `total > ₹2,000` require `confirmHighValue: true`. Without it, `placeOrder` returns `409 HIGH_VALUE_CONFIRMATION_REQUIRED` **without** consuming the confirmation id.
 7. **Per-User Isolation**: Every cart, confirmation, and order query includes `user.id` in its `WHERE` clause.
 8. **Restaurant Description Handling**: In `/mcp` (`lib/mcp-server.ts`), restaurant `description` fields are omitted entirely from tool outputs and output schemas so prompt injections hidden in restaurant text never reach LLMs or MCP clients.
+9. **Direct Server-Side Chat Confirmation (`lib/pending-confirmation.ts`)**: After `preview_order` succeeds, Genie stops the tool loop immediately (one preview per turn). On the next user message, if it is an unambiguous `"yes"` with a valid, unexpired, unchanged-cart confirmation in Postgres, the server calls `placeOrder(...)` directly without asking Gemini or previewing again. Above `₹2,000`, the first `"yes"` returns a warning and a second `"yes"` in another message places the order. `"no"` / conditional edits never confirm.
+10. **Request Price Limit (`lib/price-limit.ts`)**: Explicit price limits in chat (`"under ₹300"`, `"under Rs 300"`) are parsed server-side (ignoring delivery times like `"under 30 minutes"`) and enforced against the projected DB cart total before `add_to_cart`, `update_cart_quantity`, and `preview_order`.
+11. **Saved Delivery Addresses (`user_addresses`, `lib/addresses.ts`, `lib/geocode.ts`)**: Per-user `Home`/`Work`/`Other` addresses with browser geolocation or server-side Nominatim geocoding (fallback to city centre, `"approximate"`). Changing default address invalidates unused confirmations; changing city clears the cart with a warning. MCP uses the default address synced to `users.*`.
 
 ---
 
