@@ -214,6 +214,7 @@ Full JSON report saved to `tests/eval-results.json`.
 | **UI** | Dedicated MCP access page (`/mcp-access`) | **Done** | Login-required page moved out of `/profile`; shows `/mcp` URL, connection steps, and token create/list/revoke |
 | **Bonus** | Time-of-day suggestion chips (IST) | **Done** | `lib/time-suggestions.ts` adapts chips for morning/lunch/evening/dinner IST on `/` and `/chat` |
 | **Bonus** | Hinglish ordering & guardrails | **Done** | Genie mirrors Hinglish; server guardrails understand `haan`/`nahi`/`mat karo` confirmations and `mungfali`/`kaju`/`doodh`/`jhinga` allergens |
+| **Bonus** | Voice ordering in `/chat` (Web Speech API) | **Done** | `en-IN` mic fills input box without auto-send; optional speaker toggle (off by default) reads replies aloud with stop button; handles permission/no-speech/unsupported errors |
 | **UI** | Standalone order history & tracking page (`/orders`) | **Done** | Shows user orders, status badges, and cancel action before `OUT_FOR_DELIVERY` |
 
 ---

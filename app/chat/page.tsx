@@ -175,9 +175,121 @@ function ChatContent() {
   const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
   const [addressWarning, setAddressWarning] = useState<string>("");
   const [timeSuggestions, setTimeSuggestions] = useState(DEFAULT_TIME_SUGGESTIONS);
+  const [listening, setListening] = useState(false);
+  const [voiceError, setVoiceError] = useState("");
+  const [speakerEnabled, setSpeakerEnabled] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const speakerEnabledRef = useRef(false);
+  const recognitionRef = useRef<{ stop: () => void } | null>(null);
+
+  useEffect(() => {
+    speakerEnabledRef.current = speakerEnabled;
+    if (!speakerEnabled && typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+      setSpeaking(false);
+    }
+  }, [speakerEnabled]);
+
   useEffect(() => {
     setTimeSuggestions(getTimeOfDaySuggestions());
+    return () => {
+      recognitionRef.current?.stop();
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
   }, []);
+
+  const stopSpeaking = useCallback(() => {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    setSpeaking(false);
+  }, []);
+
+  const speakReply = useCallback((rawText: string) => {
+    if (!speakerEnabledRef.current) return;
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      setVoiceError("Read-aloud is not supported in this browser.");
+      return;
+    }
+    const clean = rawText
+      .replace(/\*\*/g, "")
+      .replace(/`/g, "")
+      .replace(/₹/g, "rupees ")
+      .replace(/[#_]/g, "")
+      .trim();
+    if (!clean) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(clean);
+    utterance.lang = "en-IN";
+    utterance.onstart = () => setSpeaking(true);
+    utterance.onend = () => setSpeaking(false);
+    utterance.onerror = () => setSpeaking(false);
+    window.speechSynthesis.speak(utterance);
+  }, []);
+
+  const handleMicClick = useCallback(() => {
+    setVoiceError("");
+    if (listening && recognitionRef.current) {
+      recognitionRef.current.stop();
+      setListening(false);
+      return;
+    }
+
+    if (typeof window === "undefined") return;
+    type SpeechRecognitionLike = {
+      lang: string;
+      interimResults: boolean;
+      maxAlternatives: number;
+      onstart: (() => void) | null;
+      onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+      onerror: ((e: { error: string }) => void) | null;
+      onend: (() => void) | null;
+      start: () => void;
+      stop: () => void;
+    };
+    const w = window as unknown as {
+      SpeechRecognition?: new () => SpeechRecognitionLike;
+      webkitSpeechRecognition?: new () => SpeechRecognitionLike;
+    };
+    const SpeechRec = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setVoiceError("Voice input is not supported in this browser. Try Chrome, or type your message.");
+      return;
+    }
+
+    try {
+      const rec = new SpeechRec();
+      rec.lang = "en-IN";
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+      rec.onstart = () => setListening(true);
+      rec.onresult = (event) => {
+        const transcript = event.results?.[0]?.[0]?.transcript?.trim() || "";
+        if (transcript) {
+          // Put text in the input box for review — NEVER auto-send
+          setInput((prev) => (prev.trim() ? `${prev.trim()} ${transcript}` : transcript));
+        }
+      };
+      rec.onerror = (event) => {
+        setListening(false);
+        if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+          setVoiceError("Microphone permission denied. Allow mic access in your browser, or type your message.");
+        } else if (event.error === "no-speech") {
+          setVoiceError("No speech detected. Please try speaking again, or type your message.");
+        } else {
+          setVoiceError("Could not capture voice right now. Please try again or type your message.");
+        }
+      };
+      rec.onend = () => setListening(false);
+      recognitionRef.current = rec;
+      rec.start();
+    } catch {
+      setListening(false);
+      setVoiceError("Could not start voice input. You can keep typing normally.");
+    }
+  }, [listening]);
 
   const loadCart = useCallback(async () => {
     try {
@@ -365,17 +477,21 @@ function ChatContent() {
               );
             } else if (event.type === "done") {
               setActiveTool(null);
+              const finalReplyText = String(event.reply ?? "");
               setMessages((prev) =>
                 prev.map((m) =>
                   m.id === assistantId
                     ? {
                         ...m,
-                        content: String(event.reply ?? m.content),
+                        content: finalReplyText || m.content,
                         pending: false,
                       }
                     : m
                 )
               );
+              if (finalReplyText) {
+                speakReply(finalReplyText);
+              }
               // Show allergen banner if new allergens were detected
               if (Array.isArray(event.detectedAllergens) && (event.detectedAllergens as unknown[]).length > 0) {
                 const savedAllergens = new Set(profileSummary?.allergens ?? []);
@@ -404,7 +520,7 @@ function ChatContent() {
         await loadCart();
       }
     },
-    [messages, sending, loadCart, profileSummary?.city, selectedAddressId]
+    [messages, sending, loadCart, profileSummary?.city, selectedAddressId, speakReply]
   );
 
   // Auto-send query coming from the homepage craving box (?q=...)
@@ -832,26 +948,114 @@ function ChatContent() {
               <div ref={bottomRef} />
             </div>
 
+            {/* Voice status / error message */}
+            {(voiceError || listening) && (
+              <div
+                className={`px-4 py-2 border-t text-xs flex items-center justify-between gap-2 ${
+                  listening
+                    ? "bg-orange-50 border-orange-200 text-[#D95004]"
+                    : "bg-amber-50 border-amber-200 text-amber-900"
+                }`}
+              >
+                <span>
+                  {listening
+                    ? "Listening (en-IN)... Speak now. Text will appear in the box for review."
+                    : voiceError}
+                </span>
+                {voiceError && (
+                  <button
+                    type="button"
+                    onClick={() => setVoiceError("")}
+                    aria-label="Dismiss voice message"
+                    className="font-bold cursor-pointer"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+            )}
+
             {/* Input bar */}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 sendMessage(input);
               }}
-              className="p-3 sm:p-4 border-t border-neutral-200 bg-white flex gap-2.5"
+              className="p-3 sm:p-4 border-t border-neutral-200 bg-white flex items-center gap-2"
             >
+              <button
+                type="button"
+                onClick={handleMicClick}
+                disabled={sending}
+                aria-label={listening ? "Stop listening" : "Voice input"}
+                title={listening ? "Stop listening" : "Speak (en-IN) — text is not auto-sent"}
+                className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 transition cursor-pointer disabled:opacity-40 ${
+                  listening
+                    ? "bg-[#F25C05] border-[#F25C05] text-white animate-pulse"
+                    : "bg-white border-neutral-300 text-neutral-700 hover:border-[#F25C05] hover:text-[#F25C05]"
+                }`}
+              >
+                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                  <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                  <line x1="12" x2="12" y1="19" y2="22" />
+                </svg>
+              </button>
+
               <input
                 type="text"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 placeholder="Ask Genie (e.g. 'make it two', 'preview order', 'yes')"
-                className="flex-1 px-4 py-3 bg-white text-neutral-900 placeholder:text-neutral-400 border border-neutral-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#F25C05] focus:border-[#F25C05] text-sm sm:text-base"
+                className="flex-1 min-w-0 px-4 py-3 bg-white text-neutral-900 placeholder:text-neutral-400 border border-neutral-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#F25C05] focus:border-[#F25C05] text-sm sm:text-base"
                 disabled={sending}
               />
+
+              <button
+                type="button"
+                onClick={() => setSpeakerEnabled((v) => !v)}
+                aria-label={speakerEnabled ? "Mute reply speech" : "Read replies aloud"}
+                aria-pressed={speakerEnabled}
+                title={speakerEnabled ? "Read replies aloud: ON" : "Read replies aloud: OFF"}
+                className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 transition cursor-pointer ${
+                  speakerEnabled
+                    ? "bg-orange-50 border-[#F25C05] text-[#D95004]"
+                    : "bg-white border-neutral-300 text-neutral-500 hover:border-neutral-400 hover:text-neutral-800"
+                }`}
+              >
+                {speakerEnabled ? (
+                  <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+                  </svg>
+                ) : (
+                  <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                    <line x1="22" x2="16" y1="9" y2="15" />
+                    <line x1="16" x2="22" y1="9" y2="15" />
+                  </svg>
+                )}
+              </button>
+
+              {speaking && (
+                <button
+                  type="button"
+                  onClick={stopSpeaking}
+                  aria-label="Stop speaking"
+                  title="Stop reading aloud"
+                  className="w-11 h-11 rounded-xl border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 flex items-center justify-center shrink-0 transition cursor-pointer"
+                >
+                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <rect x="6" y="6" width="12" height="12" rx="2" />
+                  </svg>
+                </button>
+              )}
+
               <button
                 type="submit"
                 disabled={sending || !input.trim()}
-                className="px-6 py-3 rounded-xl bg-[#F25C05] hover:bg-[#D95004] disabled:bg-orange-300 text-white font-semibold text-sm transition cursor-pointer disabled:cursor-not-allowed"
+                className="px-5 sm:px-6 py-3 rounded-xl bg-[#F25C05] hover:bg-[#D95004] disabled:bg-orange-300 text-white font-semibold text-sm transition cursor-pointer disabled:cursor-not-allowed shrink-0"
               >
                 {sending ? "..." : "Send"}
               </button>

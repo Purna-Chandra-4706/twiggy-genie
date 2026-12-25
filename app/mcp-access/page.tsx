@@ -148,20 +148,31 @@ export default function McpAccessPage() {
               <p className="text-xs font-semibold text-neutral-500 uppercase tracking-wide mb-1.5">
                 Remote MCP URL (Streamable HTTP)
               </p>
-              <div className="flex items-center gap-2">
-                <code className="flex-1 px-3.5 py-2.5 rounded-xl bg-neutral-100 text-neutral-900 text-xs sm:text-sm font-mono break-all">
+              <div className="relative flex items-center rounded-xl bg-neutral-100 pr-11">
+                <code className="block w-full min-w-0 px-3.5 py-2.5 text-neutral-900 text-xs sm:text-sm font-mono break-all">
                   {mcpUrl}
                 </code>
                 <button
                   type="button"
+                  aria-label="Copy MCP URL"
+                  title="Copy"
                   onClick={() => {
                     navigator.clipboard?.writeText(mcpUrl);
                     setCopiedUrl(true);
                     setTimeout(() => setCopiedUrl(false), 2000);
                   }}
-                  className="px-3.5 py-2.5 rounded-xl border border-neutral-300 bg-white hover:bg-neutral-50 text-xs font-semibold text-neutral-800 cursor-pointer shrink-0"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg hover:bg-neutral-200 text-neutral-600 hover:text-neutral-950 flex items-center justify-center transition cursor-pointer"
                 >
-                  {copiedUrl ? "Copied" : "Copy"}
+                  {copiedUrl ? (
+                    <svg className="w-4 h-4 text-green-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M20 6 9 17l-5-5" />
+                    </svg>
+                  ) : (
+                    <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+                      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+                    </svg>
+                  )}
                 </button>
               </div>
             </div>
@@ -207,25 +218,36 @@ export default function McpAccessPage() {
 
             {newToken && (
               <div className="bg-green-50 border border-green-200 rounded-xl p-4 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-semibold text-green-800">
-                    New token (copy now — shown only once):
-                  </p>
+                <p className="text-xs font-semibold text-green-800">
+                  New token (copy now — shown only once):
+                </p>
+                <div className="relative rounded-lg bg-green-100 pr-11">
+                  <code className="block w-full min-w-0 break-all whitespace-pre-wrap text-xs text-green-900 font-mono p-2.5">
+                    {newToken}
+                  </code>
                   <button
                     type="button"
+                    aria-label="Copy token"
+                    title="Copy"
                     onClick={() => {
                       navigator.clipboard?.writeText(newToken);
                       setCopiedToken(true);
                       setTimeout(() => setCopiedToken(false), 2000);
                     }}
-                    className="px-2.5 py-1 rounded-lg bg-green-200 hover:bg-green-300 text-green-900 text-xs font-semibold cursor-pointer"
+                    className="absolute right-2 top-2 w-8 h-8 rounded-lg hover:bg-green-200 text-green-800 flex items-center justify-center transition cursor-pointer"
                   >
-                    {copiedToken ? "Copied" : "Copy"}
+                    {copiedToken ? (
+                      <svg className="w-4 h-4 text-green-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M20 6 9 17l-5-5" />
+                      </svg>
+                    ) : (
+                      <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+                        <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+                      </svg>
+                    )}
                   </button>
                 </div>
-                <code className="block break-all text-xs text-green-900 font-mono bg-green-100 p-2.5 rounded-lg">
-                  {newToken}
-                </code>
               </div>
             )}
 
