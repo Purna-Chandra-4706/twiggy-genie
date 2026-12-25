@@ -26,13 +26,14 @@ export const CITY_PINCODE_PREFIXES: Record<string, string[]> = {
 };
 
 const KNOWN_LOCALITY_TO_CITY: Array<{ pattern: RegExp; city: string; label: string }> = [
-  { pattern: /\bgachibowli\b/i, city: "Hyderabad", label: "Gachibowli" },
+  { pattern: /\bgac+h+i*b+o+u*w*l+i*\b/i, city: "Hyderabad", label: "Gachibowli" },
   { pattern: /\bhitec\s*city\b|\bhitech\s*city\b/i, city: "Hyderabad", label: "HITEC City" },
   { pattern: /\bbanjara\s*hills\b/i, city: "Hyderabad", label: "Banjara Hills" },
   { pattern: /\bjubilee\s*hills\b/i, city: "Hyderabad", label: "Jubilee Hills" },
   { pattern: /\bmadhapur\b/i, city: "Hyderabad", label: "Madhapur" },
   { pattern: /\bkondapur\b/i, city: "Hyderabad", label: "Kondapur" },
-  { pattern: /\bsecunderabad\b/i, city: "Hyderabad", label: "Secunderabad" },
+  { pattern: /\bsec[ue]nd[ae]?r?a*b+a*d\b/i, city: "Hyderabad", label: "Secunderabad" },
+  { pattern: /\bcharminar\b/i, city: "Hyderabad", label: "Charminar" },
   { pattern: /\bkoramangala\b/i, city: "Bengaluru", label: "Koramangala" },
   { pattern: /\bindiranagar\b/i, city: "Bengaluru", label: "Indiranagar" },
   { pattern: /\bwhitefield\b/i, city: "Bengaluru", label: "Whitefield" },
@@ -61,6 +62,37 @@ const KNOWN_LOCALITY_TO_CITY: Array<{ pattern: RegExp; city: string; label: stri
 export function extractIndianPincode(addressLine: string): string | null {
   const match = addressLine.match(/\b([1-8]\d{5})\b/);
   return match ? match[1] : null;
+}
+
+export function requirePincodeForCity(
+  addressLine: string,
+  city: string
+): { valid: boolean; pincode: string | null; code?: string; error?: string } {
+  const canonical = normalizeCity(city).canonical;
+  const prefixes = CITY_PINCODE_PREFIXES[canonical];
+  const pincode = extractIndianPincode(addressLine);
+
+  if (!pincode) {
+    return {
+      valid: false,
+      pincode: null,
+      code: "PINCODE_REQUIRED",
+      error: prefixes
+        ? `Please include a 6-digit pincode for ${canonical} (starting with ${prefixes.join("/")}).`
+        : "Please include a valid 6-digit Indian pincode.",
+    };
+  }
+
+  if (prefixes && !prefixes.includes(pincode.slice(0, 3))) {
+    return {
+      valid: false,
+      pincode,
+      code: "PINCODE_CITY_MISMATCH",
+      error: `Pincode ${pincode} does not belong to ${canonical} (expected ${prefixes.join("/")}). Please correct the pincode or select the matching city.`,
+    };
+  }
+
+  return { valid: true, pincode };
 }
 
 export function validatePincodeForCity(

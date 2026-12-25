@@ -17,8 +17,9 @@ import { normalizeCity, validateAllergens, validateDiet } from "@/lib/profile";
 import { getAllergenConflicts, isDishAllowedForDiet } from "@/lib/commerce-rules";
 import {
   detectLocalityCityMismatch,
-  validatePincodeForCity,
+  requirePincodeForCity,
 } from "@/lib/address-validation";
+import { geocodeAddressServerSide } from "@/lib/geocode";
 
 function getSessionUser(req: NextRequest): string | null {
   const sessionCookie = req.cookies.get("session")?.value;
@@ -101,6 +102,10 @@ export async function PUT(req: NextRequest) {
       }
     }
 
+    // Track geocoded coords from a validated typed address
+    let geocodedLat: number | null = null;
+    let geocodedLng: number | null = null;
+
     // Validate address if provided
     if (address !== undefined && address !== null && address !== "") {
       const trimmed = String(address).trim();
@@ -111,7 +116,7 @@ export async function PUT(req: NextRequest) {
         );
       }
 
-      // Check address consistency against effective city (pincode + locality)
+      // Check address consistency against effective city (pincode REQUIRED + locality + geocode)
       const effectiveCity =
         city !== undefined
           ? normalizeCity(String(city)).canonical
@@ -124,10 +129,10 @@ export async function PUT(req: NextRequest) {
             )[0]?.city ?? "";
 
       if (effectiveCity && trimmed.length > 0) {
-        const pinCheck = validatePincodeForCity(trimmed, effectiveCity);
+        const pinCheck = requirePincodeForCity(trimmed, effectiveCity);
         if (!pinCheck.valid) {
           return NextResponse.json(
-            { error: pinCheck.error, code: "PINCODE_CITY_MISMATCH" },
+            { error: pinCheck.error, code: pinCheck.code ?? "PINCODE_INVALID" },
             { status: 400 }
           );
         }
@@ -138,6 +143,19 @@ export async function PUT(req: NextRequest) {
             { status: 400 }
           );
         }
+
+        const geo = await geocodeAddressServerSide(trimmed, effectiveCity);
+        if (!geo.found || geo.lat === null || geo.lng === null) {
+          return NextResponse.json(
+            {
+              error: `We couldn't find this area in ${effectiveCity}. Please correct the address or use your current location.`,
+              code: "AREA_NOT_FOUND_IN_CITY",
+            },
+            { status: 422 }
+          );
+        }
+        geocodedLat = geo.lat;
+        geocodedLng = geo.lng;
       }
     }
 
@@ -152,8 +170,11 @@ export async function PUT(req: NextRequest) {
     if (city !== undefined) {
       const cityNormalized = normalizeCity(city);
       updateData.city = cityNormalized.canonical;
-      updateData.lat = cityNormalized.lat;
-      updateData.lng = cityNormalized.lng;
+      updateData.lat = geocodedLat !== null ? String(geocodedLat) : cityNormalized.lat;
+      updateData.lng = geocodedLng !== null ? String(geocodedLng) : cityNormalized.lng;
+    } else if (geocodedLat !== null && geocodedLng !== null) {
+      updateData.lat = String(geocodedLat);
+      updateData.lng = String(geocodedLng);
     }
 
     if (diet !== undefined) {

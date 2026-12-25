@@ -15,8 +15,8 @@ import { normalizeCity } from "@/lib/profile";
 import { geocodeAddressServerSide } from "@/lib/geocode";
 import {
   detectLocalityCityMismatch,
+  requirePincodeForCity,
   validateCoordsWithinCity,
-  validatePincodeForCity,
 } from "@/lib/address-validation";
 import {
   clearUserCart,
@@ -91,11 +91,11 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // Server-side pincode and locality checks against selected city
-  const pinCheck = validatePincodeForCity(addressLine, cityNorm.canonical);
+  // Server-side pincode (REQUIRED) and locality checks against selected city
+  const pinCheck = requirePincodeForCity(addressLine, cityNorm.canonical);
   if (!pinCheck.valid) {
     return NextResponse.json(
-      { error: pinCheck.error, code: "PINCODE_CITY_MISMATCH" },
+      { error: pinCheck.error, code: pinCheck.code ?? "PINCODE_INVALID" },
       { status: 400 }
     );
   }
@@ -111,7 +111,7 @@ export async function POST(req: NextRequest) {
   // Use browser geolocation coordinates if provided; otherwise geocode server-side with Nominatim
   let lat: number | null = null;
   let lng: number | null = null;
-  let locationSource: "geolocation" | "nominatim" | "approximate" = "approximate";
+  let locationSource: "geolocation" | "nominatim" = "nominatim";
 
   if (
     typeof body.lat === "number" &&
@@ -142,17 +142,11 @@ export async function POST(req: NextRequest) {
       lat = geo.lat;
       lng = geo.lng;
       locationSource = "nominatim";
-    } else if (body.acceptApproximate === true) {
-      lat = cityNorm.lat;
-      lng = cityNorm.lng;
-      locationSource = "approximate";
     } else {
       return NextResponse.json(
         {
-          error:
-            "We couldn't verify this address on the map. Please check the street/pincode or accept an approximate city-centre location.",
-          code: "ADDRESS_NOT_FOUND",
-          requiresApproximateConfirm: true,
+          error: `We couldn't find this area in ${cityNorm.canonical}. Please correct the address or use your current location.`,
+          code: "AREA_NOT_FOUND_IN_CITY",
         },
         { status: 422 }
       );

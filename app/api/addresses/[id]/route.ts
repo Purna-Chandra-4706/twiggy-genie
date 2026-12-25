@@ -15,8 +15,8 @@ import { normalizeCity } from "@/lib/profile";
 import { geocodeAddressServerSide } from "@/lib/geocode";
 import {
   detectLocalityCityMismatch,
+  requirePincodeForCity,
   validateCoordsWithinCity,
-  validatePincodeForCity,
 } from "@/lib/address-validation";
 import {
   clearUserCart,
@@ -95,11 +95,11 @@ export async function PATCH(
     );
   }
 
-  // Server-side pincode and locality checks against selected city
-  const pinCheck = validatePincodeForCity(nextAddressLine, nextCityNorm.canonical);
+  // Server-side pincode (REQUIRED) and locality checks against selected city
+  const pinCheck = requirePincodeForCity(nextAddressLine, nextCityNorm.canonical);
   if (!pinCheck.valid) {
     return NextResponse.json(
-      { error: pinCheck.error, code: "PINCODE_CITY_MISMATCH" },
+      { error: pinCheck.error, code: pinCheck.code ?? "PINCODE_INVALID" },
       { status: 400 }
     );
   }
@@ -148,17 +148,11 @@ export async function PATCH(
       nextLat = geo.lat;
       nextLng = geo.lng;
       nextSource = "nominatim";
-    } else if (body.acceptApproximate === true) {
-      nextLat = nextCityNorm.lat;
-      nextLng = nextCityNorm.lng;
-      nextSource = "approximate";
     } else {
       return NextResponse.json(
         {
-          error:
-            "We couldn't verify this address on the map. Please check the street/pincode or accept an approximate city-centre location.",
-          code: "ADDRESS_NOT_FOUND",
-          requiresApproximateConfirm: true,
+          error: `We couldn't find this area in ${nextCityNorm.canonical}. Please correct the address or use your current location.`,
+          code: "AREA_NOT_FOUND_IN_CITY",
         },
         { status: 422 }
       );
