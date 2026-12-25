@@ -189,9 +189,9 @@ export default function Home() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F25C05] text-neutral-900">
-      {/* Full-width orange hero section */}
-      <section className="relative flex-1 flex flex-col w-full bg-[#F25C05] overflow-x-clip">
+    <div className="min-h-screen flex flex-col bg-white text-neutral-900">
+      {/* Full-width orange hero section (~80% viewport height) */}
+      <section className="relative min-h-[80vh] flex flex-col w-full bg-[#F25C05] overflow-x-clip">
         {/* Left decorative food image (desktop) */}
         <img
           src="/hero-food-left.jpg"
@@ -261,15 +261,15 @@ export default function Home() {
             </nav>
           </header>
 
-          <div className="flex-1 flex flex-col justify-center w-full max-w-4xl mx-auto px-5 sm:px-8 pt-10 pb-20 sm:pt-12 sm:pb-28 text-center">
-            <h1 className="text-4xl sm:text-5xl md:text-[54px] font-extrabold text-white tracking-tight leading-[1.1] mb-9">
+          <div className="flex-1 flex flex-col justify-center w-full max-w-5xl mx-auto px-5 sm:px-8 pt-6 pb-12 sm:pt-8 sm:pb-14 text-center">
+            <h1 className="text-4xl sm:text-5xl md:text-[54px] font-extrabold text-white tracking-tight leading-[1.1] mb-8">
               Tell us what you&apos;re
               <br className="hidden sm:block" /> craving.
             </h1>
 
             <form
               onSubmit={handleSubmit}
-              className="flex flex-col sm:flex-row gap-3.5 max-w-3xl mx-auto"
+              className="flex flex-col sm:flex-row gap-3.5 w-full max-w-[840px] mx-auto"
             >
               {/* City & saved addresses dropdown box */}
               <div ref={locationRef} className="relative sm:w-56 shrink-0">
@@ -401,7 +401,7 @@ export default function Home() {
               </div>
 
               {/* Craving request box */}
-              <div className="bg-white rounded-2xl shadow-sm flex-1 flex items-center pl-5 pr-2 h-14">
+              <div className="bg-white rounded-2xl shadow-sm flex-1 sm:max-w-[600px] flex items-center pl-5 pr-2 h-14 w-full">
                 <label htmlFor="craving-input" className="sr-only">
                   What are you craving?
                 </label>
@@ -436,7 +436,55 @@ export default function Home() {
                 </button>
               </div>
             </form>
+
+            {/* Example craving chips */}
+            <div className="mt-5 flex flex-wrap justify-center gap-2.5 max-w-[840px] mx-auto">
+              {[
+                "Spicy veg under ₹300",
+                "Biryani in 30 minutes",
+                "Jain dinner",
+                "No-peanut snacks",
+              ].map((example) => (
+                <button
+                  key={example}
+                  type="button"
+                  onClick={() => setCraving(example)}
+                  className="px-4 py-2 rounded-full bg-white/18 hover:bg-white/30 border border-white/40 text-white text-xs sm:text-sm font-medium transition cursor-pointer"
+                >
+                  {example}
+                </button>
+              ))}
+            </div>
+
+            <p className="mt-5 text-sm sm:text-base font-medium text-white/95">
+              Diet and allergy checks. Nothing is ordered until you say yes.
+            </p>
           </div>
+        </div>
+      </section>
+
+      {/* Compact 3-step white strip */}
+      <section className="flex-1 w-full bg-white flex items-center">
+        <div className="max-w-5xl w-full mx-auto px-5 sm:px-8 py-8 sm:py-10">
+          <ol className="grid grid-cols-1 sm:grid-cols-3 gap-6 sm:gap-8 text-center">
+            {[
+              { step: "1", title: "Tell Genie" },
+              { step: "2", title: "Check the preview" },
+              { step: "3", title: "Say yes and track" },
+            ].map((item) => (
+              <li
+                key={item.step}
+                className="flex flex-col sm:flex-row items-center justify-center gap-2.5 sm:gap-3"
+              >
+                <span className="w-8 h-8 rounded-full bg-orange-50 text-[#F25C05] border border-orange-200 flex items-center justify-center text-sm font-extrabold shrink-0">
+                  {item.step}
+                </span>
+                <span className="text-sm sm:text-base font-bold text-neutral-900">
+                  {item.title}
+                </span>
+              </li>
+            ))}
+          </ol>
         </div>
       </section>
 
