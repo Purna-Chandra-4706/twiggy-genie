@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import ProfileMenu from "../components/ProfileMenu";
 import DeliveryAddressBar, { type SavedAddress } from "../components/DeliveryAddressBar";
+import OrderTrackingCard from "../components/OrderTrackingCard";
 import {
   DEFAULT_TIME_SUGGESTIONS,
   getTimeOfDaySuggestions,
@@ -23,6 +24,7 @@ interface UiMessage {
   role: "user" | "assistant";
   content: string;
   toolCalls?: ToolTraceEntry[];
+  orderId?: string;
   pending?: boolean;
 }
 
@@ -260,16 +262,34 @@ function ChatContent() {
     }
 
     try {
+      const baseText = input.trim();
       const rec = new SpeechRec();
       rec.lang = "en-IN";
       rec.interimResults = false;
       rec.maxAlternatives = 1;
       rec.onstart = () => setListening(true);
       rec.onresult = (event) => {
-        const transcript = event.results?.[0]?.[0]?.transcript?.trim() || "";
-        if (transcript) {
+        const results = event.results as ArrayLike<
+          ArrayLike<{ transcript: string }> & { isFinal?: boolean }
+        >;
+        if (!results || results.length === 0) return;
+
+        // Collect only the latest final transcript — never append cumulative
+        // chunks onto `prev`, which caused "Hey Hey what Hey what are...".
+        let latestFinal = "";
+        for (let i = 0; i < results.length; i++) {
+          const item = results[i];
+          if (item?.isFinal === false) continue;
+          const text = item?.[0]?.transcript?.trim() || "";
+          if (text) {
+            // Keep the longest/latest phrase to avoid Chrome's cumulative duplicates
+            latestFinal = text;
+          }
+        }
+
+        if (latestFinal) {
           // Put text in the input box for review — NEVER auto-send
-          setInput((prev) => (prev.trim() ? `${prev.trim()} ${transcript}` : transcript));
+          setInput(baseText ? `${baseText} ${latestFinal}` : latestFinal);
         }
       };
       rec.onerror = (event) => {
@@ -289,7 +309,7 @@ function ChatContent() {
       setListening(false);
       setVoiceError("Could not start voice input. You can keep typing normally.");
     }
-  }, [listening]);
+  }, [listening, input]);
 
   const loadCart = useCallback(async () => {
     try {
@@ -454,6 +474,13 @@ function ChatContent() {
               setConfirmHighValue(false);
               setCartError("");
               setOrderSuccess(null);
+            } else if (event.type === "order" && typeof event.orderId === "string") {
+              const orderId = event.orderId;
+              setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === assistantId ? { ...m, orderId } : m
+                )
+              );
             } else if (event.type === "text") {
               setMessages((prev) =>
                 prev.map((m) =>
@@ -866,6 +893,13 @@ function ChatContent() {
                         msg.content
                       )}
                     </div>
+
+                    {/* Live Order Tracking Card */}
+                    {msg.role === "assistant" && msg.orderId && (
+                      <div className="mt-2 w-full">
+                        <OrderTrackingCard orderId={msg.orderId} />
+                      </div>
+                    )}
 
                     {/* Collapsible tool-call trace (hidden by default for clean chat) */}
                     {msg.role === "assistant" && traceCount > 0 && (

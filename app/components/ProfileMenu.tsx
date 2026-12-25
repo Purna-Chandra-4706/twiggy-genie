@@ -82,7 +82,7 @@ export default function ProfileMenu({ onLogout }: ProfileMenuProps) {
               <path d="M9 12h6" />
               <path d="M9 16h6" />
             </svg>
-            <span>Order history</span>
+            <span>My orders</span>
           </Link>
 
           <Link
