@@ -15,6 +15,10 @@ import { eq, and } from "drizzle-orm";
 import { deserializeSession } from "@/lib/auth";
 import { normalizeCity, validateAllergens, validateDiet } from "@/lib/profile";
 import { getAllergenConflicts, isDishAllowedForDiet } from "@/lib/commerce-rules";
+import {
+  detectLocalityCityMismatch,
+  validatePincodeForCity,
+} from "@/lib/address-validation";
 
 function getSessionUser(req: NextRequest): string | null {
   const sessionCookie = req.cookies.get("session")?.value;
@@ -105,6 +109,35 @@ export async function PUT(req: NextRequest) {
           { error: "Address must be at least 10 characters" },
           { status: 400 }
         );
+      }
+
+      // Check address consistency against effective city (pincode + locality)
+      const effectiveCity =
+        city !== undefined
+          ? normalizeCity(String(city)).canonical
+          : (
+              await db
+                .select({ city: users.city })
+                .from(users)
+                .where(eq(users.id, userId))
+                .limit(1)
+            )[0]?.city ?? "";
+
+      if (effectiveCity && trimmed.length > 0) {
+        const pinCheck = validatePincodeForCity(trimmed, effectiveCity);
+        if (!pinCheck.valid) {
+          return NextResponse.json(
+            { error: pinCheck.error, code: "PINCODE_CITY_MISMATCH" },
+            { status: 400 }
+          );
+        }
+        const locCheck = detectLocalityCityMismatch(trimmed, effectiveCity);
+        if (!locCheck.valid) {
+          return NextResponse.json(
+            { error: locCheck.error, code: "ADDRESS_CITY_MISMATCH" },
+            { status: 400 }
+          );
+        }
       }
     }
 

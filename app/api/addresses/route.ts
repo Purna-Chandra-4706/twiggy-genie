@@ -14,6 +14,11 @@ import { getAuthenticatedUser } from "@/lib/get-auth-user";
 import { normalizeCity } from "@/lib/profile";
 import { geocodeAddressServerSide } from "@/lib/geocode";
 import {
+  detectLocalityCityMismatch,
+  validateCoordsWithinCity,
+  validatePincodeForCity,
+} from "@/lib/address-validation";
+import {
   clearUserCart,
   invalidateUserConfirmations,
   listUserAddresses,
@@ -54,6 +59,7 @@ export async function POST(req: NextRequest) {
     lng?: unknown;
     locationSource?: unknown;
     isDefault?: unknown;
+    acceptApproximate?: unknown;
   };
   try {
     body = await req.json();
@@ -85,6 +91,23 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  // Server-side pincode and locality checks against selected city
+  const pinCheck = validatePincodeForCity(addressLine, cityNorm.canonical);
+  if (!pinCheck.valid) {
+    return NextResponse.json(
+      { error: pinCheck.error, code: "PINCODE_CITY_MISMATCH" },
+      { status: 400 }
+    );
+  }
+
+  const localityCheck = detectLocalityCityMismatch(addressLine, cityNorm.canonical);
+  if (!localityCheck.valid) {
+    return NextResponse.json(
+      { error: localityCheck.error, code: "ADDRESS_CITY_MISMATCH" },
+      { status: 400 }
+    );
+  }
+
   // Use browser geolocation coordinates if provided; otherwise geocode server-side with Nominatim
   let lat: number | null = null;
   let lng: number | null = null;
@@ -96,14 +119,44 @@ export async function POST(req: NextRequest) {
     Number.isFinite(body.lat) &&
     Number.isFinite(body.lng)
   ) {
+    const distCheck = validateCoordsWithinCity(body.lat, body.lng, cityNorm.canonical);
+    if (!distCheck.valid) {
+      return NextResponse.json(
+        { error: distCheck.error, code: "LOCATION_OUTSIDE_CITY" },
+        { status: 400 }
+      );
+    }
     lat = body.lat;
     lng = body.lng;
     locationSource = "geolocation";
   } else {
     const geo = await geocodeAddressServerSide(addressLine, cityNorm.canonical);
-    lat = geo.lat;
-    lng = geo.lng;
-    locationSource = geo.source;
+    if (geo.found && geo.lat !== null && geo.lng !== null) {
+      const distCheck = validateCoordsWithinCity(geo.lat, geo.lng, cityNorm.canonical);
+      if (!distCheck.valid) {
+        return NextResponse.json(
+          { error: distCheck.error, code: "ADDRESS_OUTSIDE_CITY" },
+          { status: 400 }
+        );
+      }
+      lat = geo.lat;
+      lng = geo.lng;
+      locationSource = "nominatim";
+    } else if (body.acceptApproximate === true) {
+      lat = cityNorm.lat;
+      lng = cityNorm.lng;
+      locationSource = "approximate";
+    } else {
+      return NextResponse.json(
+        {
+          error:
+            "We couldn't verify this address on the map. Please check the street/pincode or accept an approximate city-centre location.",
+          code: "ADDRESS_NOT_FOUND",
+          requiresApproximateConfirm: true,
+        },
+        { status: 422 }
+      );
+    }
   }
 
   const existing = await listUserAddresses(user.id);

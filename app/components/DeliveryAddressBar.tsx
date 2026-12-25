@@ -39,6 +39,8 @@ export default function DeliveryAddressBar({
   const [geoMessage, setGeoMessage] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [needsApproxConfirm, setNeedsApproxConfirm] = useState(false);
+  const [acceptApproximate, setAcceptApproximate] = useState(false);
 
   const loadAddresses = useCallback(async () => {
     try {
@@ -145,6 +147,7 @@ export default function DeliveryAddressBar({
         addressLine: addressLine.trim(),
         city,
         isDefault: true,
+        acceptApproximate,
       };
       if (coords) {
         payload.lat = coords.lat;
@@ -165,6 +168,9 @@ export default function DeliveryAddressBar({
 
       const data = await res.json();
       if (!res.ok) {
+        if (data.requiresApproximateConfirm) {
+          setNeedsApproxConfirm(true);
+        }
         setError(data.error || "Could not save address.");
         return;
       }
@@ -179,6 +185,8 @@ export default function DeliveryAddressBar({
       setOpenPicker(false);
       setCoords(null);
       setGeoMessage("");
+      setNeedsApproxConfirm(false);
+      setAcceptApproximate(false);
     } catch {
       setError("Could not save address. Please try again.");
     } finally {
@@ -387,6 +395,21 @@ export default function DeliveryAddressBar({
                   </option>
                 ))}
               </select>
+
+              {needsApproxConfirm && (
+                <label className="flex items-start gap-2 text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={acceptApproximate}
+                    onChange={(e) => setAcceptApproximate(e.target.checked)}
+                    className="mt-0.5 accent-[#F25C05]"
+                  />
+                  <span>
+                    I understand this address wasn&apos;t found on the map — save it
+                    using the approximate {city} centre location.
+                  </span>
+                </label>
+              )}
 
               <div className="flex gap-2">
                 <button

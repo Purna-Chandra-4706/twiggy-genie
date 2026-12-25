@@ -14,6 +14,11 @@ import { getAuthenticatedUser } from "@/lib/get-auth-user";
 import { normalizeCity } from "@/lib/profile";
 import { geocodeAddressServerSide } from "@/lib/geocode";
 import {
+  detectLocalityCityMismatch,
+  validateCoordsWithinCity,
+  validatePincodeForCity,
+} from "@/lib/address-validation";
+import {
   clearUserCart,
   getUserAddressById,
   invalidateUserConfirmations,
@@ -52,6 +57,7 @@ export async function PATCH(
     lat?: unknown;
     lng?: unknown;
     isDefault?: unknown;
+    acceptApproximate?: unknown;
   };
   try {
     body = await req.json();
@@ -89,6 +95,23 @@ export async function PATCH(
     );
   }
 
+  // Server-side pincode and locality checks against selected city
+  const pinCheck = validatePincodeForCity(nextAddressLine, nextCityNorm.canonical);
+  if (!pinCheck.valid) {
+    return NextResponse.json(
+      { error: pinCheck.error, code: "PINCODE_CITY_MISMATCH" },
+      { status: 400 }
+    );
+  }
+
+  const localityCheck = detectLocalityCityMismatch(nextAddressLine, nextCityNorm.canonical);
+  if (!localityCheck.valid) {
+    return NextResponse.json(
+      { error: localityCheck.error, code: "ADDRESS_CITY_MISMATCH" },
+      { status: 400 }
+    );
+  }
+
   let nextLat = existing.lat;
   let nextLng = existing.lng;
   let nextSource = existing.locationSource;
@@ -99,6 +122,13 @@ export async function PATCH(
     Number.isFinite(body.lat) &&
     Number.isFinite(body.lng)
   ) {
+    const distCheck = validateCoordsWithinCity(body.lat, body.lng, nextCityNorm.canonical);
+    if (!distCheck.valid) {
+      return NextResponse.json(
+        { error: distCheck.error, code: "LOCATION_OUTSIDE_CITY" },
+        { status: 400 }
+      );
+    }
     nextLat = body.lat;
     nextLng = body.lng;
     nextSource = "geolocation";
@@ -107,9 +137,32 @@ export async function PATCH(
     nextCityNorm.canonical !== existing.city
   ) {
     const geo = await geocodeAddressServerSide(nextAddressLine, nextCityNorm.canonical);
-    nextLat = geo.lat;
-    nextLng = geo.lng;
-    nextSource = geo.source;
+    if (geo.found && geo.lat !== null && geo.lng !== null) {
+      const distCheck = validateCoordsWithinCity(geo.lat, geo.lng, nextCityNorm.canonical);
+      if (!distCheck.valid) {
+        return NextResponse.json(
+          { error: distCheck.error, code: "ADDRESS_OUTSIDE_CITY" },
+          { status: 400 }
+        );
+      }
+      nextLat = geo.lat;
+      nextLng = geo.lng;
+      nextSource = "nominatim";
+    } else if (body.acceptApproximate === true) {
+      nextLat = nextCityNorm.lat;
+      nextLng = nextCityNorm.lng;
+      nextSource = "approximate";
+    } else {
+      return NextResponse.json(
+        {
+          error:
+            "We couldn't verify this address on the map. Please check the street/pincode or accept an approximate city-centre location.",
+          code: "ADDRESS_NOT_FOUND",
+          requiresApproximateConfirm: true,
+        },
+        { status: 422 }
+      );
+    }
   }
 
   const makeDefault = body.isDefault === true ? true : existing.isDefault;

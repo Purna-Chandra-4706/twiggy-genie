@@ -14,6 +14,7 @@ export interface GeocodeResult {
   lat: number | null;
   lng: number | null;
   source: "nominatim" | "approximate";
+  found: boolean;
 }
 
 export async function geocodeAddressServerSide(
@@ -25,6 +26,7 @@ export async function geocodeAddressServerSide(
     lat: cityNorm.lat,
     lng: cityNorm.lng,
     source: "approximate",
+    found: false,
   };
 
   if (!addressLine.trim() || !cityNorm.canonical) {
@@ -32,7 +34,9 @@ export async function geocodeAddressServerSide(
   }
 
   try {
-    const query = `${addressLine.trim()}, ${cityNorm.canonical}, India`;
+    // Query without forcing city name so mismatched addresses (e.g. Gachibowli
+    // with city Bengaluru) resolve to their real coordinates and fail the 40 km check.
+    const query = `${addressLine.trim()}, India`;
     const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 4000);
@@ -54,7 +58,7 @@ export async function geocodeAddressServerSide(
       const lng = Number(data[0].lon);
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) return fallback;
 
-      return { lat, lng, source: "nominatim" };
+      return { lat, lng, source: "nominatim", found: true };
     } finally {
       clearTimeout(timer);
     }
