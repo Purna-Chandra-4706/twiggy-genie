@@ -445,11 +445,7 @@ export default function Home() {
               <button
                 type="button"
                 onClick={() => {
-                  if (authState === "signed-in") {
-                    router.push("/profile");
-                  } else {
-                    setDrawerOpen(true);
-                  }
+                  router.push(authState === "signed-in" ? "/profile" : "/auth/signup");
                 }}
                 className="text-left bg-white rounded-3xl p-6 sm:p-7 flex flex-col justify-between min-h-[210px] shadow-md hover:-translate-y-0.5 transition group cursor-pointer"
               >
@@ -460,9 +456,9 @@ export default function Home() {
                   <p className="text-sm font-semibold text-neutral-500 mt-1 uppercase tracking-wide">
                     Veg, Jain, Egg &amp; Non-Veg
                   </p>
-                  <span className="inline-block mt-3 text-[11px] font-bold uppercase tracking-wider text-[#F25C05] bg-orange-50 px-3 py-1 rounded-full">
-                    Filtering coming soon
-                  </span>
+                  <p className="text-xs text-neutral-600 mt-3 leading-relaxed">
+                    Your diet preference is enforced on the server before anything enters your cart.
+                  </p>
                 </div>
                 <div className="mt-6 flex items-center justify-between">
                   <span className="w-10 h-10 rounded-full bg-[#F25C05] text-white flex items-center justify-center group-hover:bg-[#D95004] transition">
@@ -502,11 +498,7 @@ export default function Home() {
               <button
                 type="button"
                 onClick={() => {
-                  if (authState === "signed-in") {
-                    router.push("/profile");
-                  } else {
-                    setDrawerOpen(true);
-                  }
+                  router.push(authState === "signed-in" ? "/profile" : "/auth/signup");
                 }}
                 className="text-left bg-white rounded-3xl p-6 sm:p-7 flex flex-col justify-between min-h-[210px] shadow-md hover:-translate-y-0.5 transition group cursor-pointer"
               >
@@ -517,9 +509,9 @@ export default function Home() {
                   <p className="text-sm font-semibold text-neutral-500 mt-1 uppercase tracking-wide">
                     Block Unsafe Ingredients
                   </p>
-                  <span className="inline-block mt-3 text-[11px] font-bold uppercase tracking-wider text-[#F25C05] bg-orange-50 px-3 py-1 rounded-full">
-                    Filtering coming soon
-                  </span>
+                  <p className="text-xs text-neutral-600 mt-3 leading-relaxed">
+                    Dishes containing your saved allergens are blocked automatically on add, preview, and order.
+                  </p>
                 </div>
                 <div className="mt-6 flex items-center justify-between">
                   <span className="w-10 h-10 rounded-full bg-[#F25C05] text-white flex items-center justify-center group-hover:bg-[#D95004] transition">
@@ -556,7 +548,13 @@ export default function Home() {
               </button>
 
               {/* Card 3: Confirm before order */}
-              <div className="bg-white rounded-3xl p-6 sm:p-7 flex flex-col justify-between min-h-[210px] shadow-md">
+              <button
+                type="button"
+                onClick={() => {
+                  router.push(authState === "signed-in" ? "/chat" : "/auth/signup");
+                }}
+                className="text-left bg-white rounded-3xl p-6 sm:p-7 flex flex-col justify-between min-h-[210px] shadow-md hover:-translate-y-0.5 transition group cursor-pointer"
+              >
                 <div>
                   <h2 className="text-xl sm:text-2xl font-extrabold text-neutral-800 tracking-tight uppercase">
                     Confirm First
@@ -564,12 +562,12 @@ export default function Home() {
                   <p className="text-sm font-semibold text-neutral-500 mt-1 uppercase tracking-wide">
                     Review Before Ordering
                   </p>
-                  <span className="inline-block mt-3 text-[11px] font-bold uppercase tracking-wider text-neutral-600 bg-neutral-100 px-3 py-1 rounded-full">
-                    Coming soon
-                  </span>
+                  <p className="text-xs text-neutral-600 mt-3 leading-relaxed">
+                    Every order shows a preview and waits for your explicit yes — with a second check above ₹2,000.
+                  </p>
                 </div>
                 <div className="mt-6 flex items-center justify-between">
-                  <span className="w-10 h-10 rounded-full bg-neutral-200 text-neutral-500 flex items-center justify-center">
+                  <span className="w-10 h-10 rounded-full bg-[#F25C05] text-white flex items-center justify-center group-hover:bg-[#D95004] transition">
                     <svg
                       className="w-5 h-5"
                       viewBox="0 0 24 24"
@@ -601,54 +599,11 @@ export default function Home() {
                     </svg>
                   </span>
                 </div>
-              </div>
+              </button>
             </div>
           </div>
         </div>
       </section>
-
-      {/* White protection summary section */}
-      <main className="flex-1 w-full bg-white">
-        <section className="max-w-4xl mx-auto px-5 sm:px-8 py-14 sm:py-16">
-          <ul className="divide-y divide-neutral-200">
-            <li className="py-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-              <p className="text-base text-neutral-800">
-                <strong className="font-semibold text-neutral-950">
-                  Diet protection:
-                </strong>{" "}
-                Save your veg, Jain, eggetarian, or non-veg preference in your profile.
-              </p>
-              <span className="inline-block w-fit text-xs font-semibold uppercase tracking-wide text-[#F25C05] bg-orange-50 px-3 py-1 rounded-full shrink-0">
-                Filtering coming soon
-              </span>
-            </li>
-
-            <li className="py-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-              <p className="text-base text-neutral-800">
-                <strong className="font-semibold text-neutral-950">
-                  Allergy protection:
-                </strong>{" "}
-                Store allergens like peanut, dairy, or gluten in your profile.
-              </p>
-              <span className="inline-block w-fit text-xs font-semibold uppercase tracking-wide text-[#F25C05] bg-orange-50 px-3 py-1 rounded-full shrink-0">
-                Filtering coming soon
-              </span>
-            </li>
-
-            <li className="py-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-              <p className="text-base text-neutral-800">
-                <strong className="font-semibold text-neutral-950">
-                  Confirm before order:
-                </strong>{" "}
-                Review every item and total before any order is placed.
-              </p>
-              <span className="inline-block w-fit text-xs font-semibold uppercase tracking-wide text-neutral-600 bg-neutral-100 px-3 py-1 rounded-full shrink-0">
-                Coming soon
-              </span>
-            </li>
-          </ul>
-        </section>
-      </main>
 
       <AuthDrawer
         open={drawerOpen}
