@@ -189,9 +189,9 @@ export default function Home() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-white text-neutral-900">
+    <div className="min-h-screen flex flex-col bg-[#F25C05] text-neutral-900">
       {/* Full-width orange hero section */}
-      <section className="relative w-full bg-[#F25C05] overflow-x-clip">
+      <section className="relative flex-1 flex flex-col w-full bg-[#F25C05] overflow-x-clip">
         {/* Left decorative food image (desktop) */}
         <img
           src="/hero-food-left.jpg"
@@ -224,8 +224,8 @@ export default function Home() {
           }}
         />
 
-        <div className="relative z-10">
-          <header className="max-w-6xl mx-auto px-5 sm:px-8 h-20 sm:h-24 flex items-center justify-between">
+        <div className="relative z-10 flex-1 flex flex-col">
+          <header className="w-full max-w-6xl mx-auto px-5 sm:px-8 h-20 sm:h-24 flex items-center justify-between shrink-0">
             <Link
               href="/"
               className="inline-flex items-center gap-3 text-white group"
@@ -261,7 +261,7 @@ export default function Home() {
             </nav>
           </header>
 
-          <div className="max-w-4xl mx-auto px-5 sm:px-8 pt-10 pb-12 sm:pt-14 sm:pb-14 text-center">
+          <div className="flex-1 flex flex-col justify-center w-full max-w-4xl mx-auto px-5 sm:px-8 pt-10 pb-20 sm:pt-12 sm:pb-28 text-center">
             <h1 className="text-4xl sm:text-5xl md:text-[54px] font-extrabold text-white tracking-tight leading-[1.1] mb-9">
               Tell us what you&apos;re
               <br className="hidden sm:block" /> craving.
@@ -436,171 +436,6 @@ export default function Home() {
                 </button>
               </div>
             </form>
-          </div>
-
-          {/* Three white feature cards inside the orange hero */}
-          <div className="max-w-5xl mx-auto px-5 sm:px-8 pb-14 sm:pb-16">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              {/* Card 1: Diet protection */}
-              <button
-                type="button"
-                onClick={() => {
-                  router.push(authState === "signed-in" ? "/profile" : "/auth/signup");
-                }}
-                className="text-left bg-white rounded-3xl p-6 sm:p-7 flex flex-col justify-between min-h-[210px] shadow-md hover:-translate-y-0.5 transition group cursor-pointer"
-              >
-                <div>
-                  <h2 className="text-xl sm:text-2xl font-extrabold text-neutral-800 tracking-tight uppercase">
-                    Diet Filter
-                  </h2>
-                  <p className="text-sm font-semibold text-neutral-500 mt-1 uppercase tracking-wide">
-                    Veg, Jain, Egg &amp; Non-Veg
-                  </p>
-                  <p className="text-xs text-neutral-600 mt-3 leading-relaxed">
-                    Your diet preference is enforced on the server before anything enters your cart.
-                  </p>
-                </div>
-                <div className="mt-6 flex items-center justify-between">
-                  <span className="w-10 h-10 rounded-full bg-[#F25C05] text-white flex items-center justify-center group-hover:bg-[#D95004] transition">
-                    <svg
-                      className="w-5 h-5"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M5 12h14" />
-                      <path d="m12 5 7 7-7 7" />
-                    </svg>
-                  </span>
-                  <span className="w-14 h-14 rounded-2xl bg-green-50 text-green-600 flex items-center justify-center">
-                    <svg
-                      className="w-7 h-7"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
-                      <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
-                    </svg>
-                  </span>
-                </div>
-              </button>
-
-              {/* Card 2: Allergy protection */}
-              <button
-                type="button"
-                onClick={() => {
-                  router.push(authState === "signed-in" ? "/profile" : "/auth/signup");
-                }}
-                className="text-left bg-white rounded-3xl p-6 sm:p-7 flex flex-col justify-between min-h-[210px] shadow-md hover:-translate-y-0.5 transition group cursor-pointer"
-              >
-                <div>
-                  <h2 className="text-xl sm:text-2xl font-extrabold text-neutral-800 tracking-tight uppercase">
-                    Allergy Guard
-                  </h2>
-                  <p className="text-sm font-semibold text-neutral-500 mt-1 uppercase tracking-wide">
-                    Block Unsafe Ingredients
-                  </p>
-                  <p className="text-xs text-neutral-600 mt-3 leading-relaxed">
-                    Dishes containing your saved allergens are blocked automatically on add, preview, and order.
-                  </p>
-                </div>
-                <div className="mt-6 flex items-center justify-between">
-                  <span className="w-10 h-10 rounded-full bg-[#F25C05] text-white flex items-center justify-center group-hover:bg-[#D95004] transition">
-                    <svg
-                      className="w-5 h-5"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M5 12h14" />
-                      <path d="m12 5 7 7-7 7" />
-                    </svg>
-                  </span>
-                  <span className="w-14 h-14 rounded-2xl bg-orange-50 text-[#F25C05] flex items-center justify-center">
-                    <svg
-                      className="w-7 h-7"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
-                      <path d="m9 12 2 2 4-4" />
-                    </svg>
-                  </span>
-                </div>
-              </button>
-
-              {/* Card 3: Confirm before order */}
-              <button
-                type="button"
-                onClick={() => {
-                  router.push(authState === "signed-in" ? "/chat" : "/auth/signup");
-                }}
-                className="text-left bg-white rounded-3xl p-6 sm:p-7 flex flex-col justify-between min-h-[210px] shadow-md hover:-translate-y-0.5 transition group cursor-pointer"
-              >
-                <div>
-                  <h2 className="text-xl sm:text-2xl font-extrabold text-neutral-800 tracking-tight uppercase">
-                    Confirm First
-                  </h2>
-                  <p className="text-sm font-semibold text-neutral-500 mt-1 uppercase tracking-wide">
-                    Review Before Ordering
-                  </p>
-                  <p className="text-xs text-neutral-600 mt-3 leading-relaxed">
-                    Every order shows a preview and waits for your explicit yes — with a second check above ₹2,000.
-                  </p>
-                </div>
-                <div className="mt-6 flex items-center justify-between">
-                  <span className="w-10 h-10 rounded-full bg-[#F25C05] text-white flex items-center justify-center group-hover:bg-[#D95004] transition">
-                    <svg
-                      className="w-5 h-5"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M5 12h14" />
-                      <path d="m12 5 7 7-7 7" />
-                    </svg>
-                  </span>
-                  <span className="w-14 h-14 rounded-2xl bg-neutral-100 text-neutral-700 flex items-center justify-center">
-                    <svg
-                      className="w-7 h-7"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <rect width="16" height="20" x="4" y="2" rx="2" />
-                      <path d="m9 12 2 2 4-4" />
-                      <path d="M8 6h8" />
-                    </svg>
-                  </span>
-                </div>
-              </button>
-            </div>
           </div>
         </div>
       </section>
