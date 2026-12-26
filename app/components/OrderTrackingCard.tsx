@@ -152,9 +152,14 @@ export default function OrderTrackingCard({
           <p className="text-sm font-extrabold text-neutral-950 truncate">
             {order.restaurantName}
           </p>
-          <p className="text-[11px] text-neutral-500 font-mono truncate">
-            {order.id}
-          </p>
+          {order.placedAt && (
+            <p className="text-[11px] text-neutral-500 truncate">
+              {new Date(order.placedAt).toLocaleTimeString([], {
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
+            </p>
+          )}
         </div>
         <span
           className={`px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 ${
@@ -169,35 +174,76 @@ export default function OrderTrackingCard({
         </span>
       </div>
 
-      {/* 5-step progress bar */}
+      {/* 5-step checkpoint stepper */}
       {!isCancelled ? (
-        <div className="space-y-2 pt-1">
-          <div className="relative h-2 rounded-full bg-neutral-200 overflow-hidden">
+        <div className="pt-2 pb-1">
+          <div className="relative flex items-start justify-between">
+            {/* Background track line */}
             <div
-              className={`h-full rounded-full transition-all duration-500 ${
+              aria-hidden="true"
+              className="absolute top-[11px] left-[10%] right-[10%] h-[3px] rounded-full bg-neutral-200"
+            />
+            {/* Filled progress line */}
+            <div
+              aria-hidden="true"
+              className={`absolute top-[11px] left-[10%] h-[3px] rounded-full transition-all duration-500 ${
                 order.status === "DELIVERED" ? "bg-green-600" : "bg-[#F25C05]"
               }`}
-              style={{ width: `${progressPercent}%` }}
+              style={{
+                width: `${(progressPercent / 100) * 80}%`,
+              }}
             />
-          </div>
-          <div className="grid grid-cols-5 gap-1 text-[10px] leading-tight">
+
             {STEPS.map((step, idx) => {
+              const completed =
+                idx < currentIdx || order.status === "DELIVERED";
+              const isCurrent =
+                idx === currentIdx && order.status !== "DELIVERED";
               const reached = idx <= currentIdx;
+              const accentBg =
+                order.status === "DELIVERED" ? "bg-green-600 border-green-600" : "bg-[#F25C05] border-[#F25C05]";
+
               return (
-                <span
+                <div
                   key={step.key}
-                  className={`${
-                    idx === 0
-                      ? "text-left"
-                      : idx === STEPS.length - 1
-                      ? "text-right"
-                      : "text-center"
-                  } ${
-                    reached ? "font-bold text-neutral-900" : "text-neutral-400"
-                  }`}
+                  className="relative z-10 flex flex-col items-center w-1/5 text-center gap-1.5"
                 >
-                  {step.label}
-                </span>
+                  <span
+                    className={`w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all ${
+                      completed
+                        ? `${accentBg} text-white`
+                        : isCurrent
+                        ? "bg-white border-[#F25C05] ring-4 ring-orange-100"
+                        : "bg-white border-neutral-300"
+                    }`}
+                  >
+                    {completed ? (
+                      <svg
+                        className="w-3.5 h-3.5"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="3"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M20 6 9 17l-5-5" />
+                      </svg>
+                    ) : isCurrent ? (
+                      <span className="w-2 h-2 rounded-full bg-[#F25C05] animate-pulse" />
+                    ) : null}
+                  </span>
+                  <span
+                    className={`text-[10px] leading-tight ${
+                      reached
+                        ? "font-bold text-neutral-900"
+                        : "font-medium text-neutral-400"
+                    }`}
+                  >
+                    {step.label}
+                  </span>
+                </div>
               );
             })}
           </div>
