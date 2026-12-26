@@ -216,6 +216,7 @@ Full JSON report saved to `tests/eval-results.json`.
 | **Bonus** | Hinglish ordering & guardrails | **Done** | Genie mirrors Hinglish; server guardrails understand `haan`/`nahi`/`mat karo` confirmations and `mungfali`/`kaju`/`doodh`/`jhinga` allergens |
 | **Bonus** | Voice ordering in `/chat` (Web Speech API) | **Done** | `en-IN` mic fills input box without auto-send; optional speaker toggle (off by default) reads replies aloud with stop button; handles permission/no-speech/unsupported errors |
 | **UI** | Standalone order history & tracking page (`/orders`) | **Done** | Shows user orders with live 5-step progress bar, 5s polling (stops at `DELIVERED`/`CANCELLED`), and cancel button before `OUT_FOR_DELIVERY` |
+| **G2** | Preference memory from past orders | **Done** | `GET /api/orders/usual` finds the user's most ordered restaurant/items and shows a `"Your usual from ...?"` button in `/chat` (goes through full preview + guardrails) |
 | **G3** | Live order tracking in `/chat` | **Done** | Inline `OrderTrackingCard` shown after `place_order` and on `"Where is my order?"` with 5s polling (Vercel-safe) and Cancel before `OUT_FOR_DELIVERY` |
 
 ---

@@ -177,6 +177,12 @@ function ChatContent() {
   const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
   const [addressWarning, setAddressWarning] = useState<string>("");
   const [timeSuggestions, setTimeSuggestions] = useState(DEFAULT_TIME_SUGGESTIONS);
+  const [usualOrder, setUsualOrder] = useState<{
+    restaurantId: string;
+    restaurantName: string;
+    orderCount: number;
+    items: Array<{ dishId: string; name: string; quantity: number }>;
+  } | null>(null);
   const [listening, setListening] = useState(false);
   const [voiceError, setVoiceError] = useState("");
   const [speakerEnabled, setSpeakerEnabled] = useState(false);
@@ -355,6 +361,15 @@ function ChatContent() {
         });
         setAuthStatus("signed-in");
         await loadCart();
+        // G2: load preference memory ("your usual from ...?")
+        fetch("/api/orders/usual", { cache: "no-store" })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => {
+            if (active && d?.usual && Array.isArray(d.usual.items) && d.usual.items.length > 0) {
+              setUsualOrder(d.usual);
+            }
+          })
+          .catch(() => {});
       } catch {
         if (!active) return;
         setAuthStatus("signed-out");
@@ -852,6 +867,30 @@ function ChatContent() {
                     allergens in code, and always shows a preview before placing
                     an order.
                   </p>
+                  {usualOrder && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const itemList = usualOrder.items
+                          .map((i) => `${i.quantity}x ${i.name}`)
+                          .join(", ");
+                        sendMessage(
+                          `My usual from ${usualOrder.restaurantName}: ${itemList}. Check if it's open and safe for me, then show a preview.`
+                        );
+                      }}
+                      className="mb-5 px-4 py-2.5 rounded-2xl border border-[#F25C05]/40 bg-orange-50 hover:bg-orange-100 text-left transition cursor-pointer max-w-md"
+                    >
+                      <p className="text-xs font-bold text-[#D95004]">
+                        Your usual from {usualOrder.restaurantName}?
+                      </p>
+                      <p className="text-xs text-neutral-700 mt-0.5">
+                        {usualOrder.items
+                          .map((i) => `${i.quantity}x ${i.name}`)
+                          .join(", ")}
+                      </p>
+                    </button>
+                  )}
+
                   <p className="text-[11px] font-bold uppercase tracking-wider text-neutral-500 mb-2">
                     {timeSuggestions.label}
                   </p>
