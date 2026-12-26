@@ -172,6 +172,14 @@ export default function DeliveryAddressBar({
           });
           return;
         }
+        // If captured browser GPS coords were outside all 6 served cities,
+        // clear them so the user's typed address can be geocoded normally on retry.
+        if (data.code === "CITY_NOT_SERVED" && coords) {
+          setCoords(null);
+          setGeoMessage(
+            "Your device's GPS location is outside our 6 served cities, so GPS was cleared. Click Save address again to use the typed address."
+          );
+        }
         setError(data.error || "Could not save address.");
         return;
       }
@@ -413,7 +421,14 @@ export default function DeliveryAddressBar({
               <input
                 type="text"
                 value={addressLine}
-                onChange={(e) => setAddressLine(e.target.value)}
+                onChange={(e) => {
+                  setAddressLine(e.target.value);
+                  // If the user types a different address with a pincode, drop stale GPS coords
+                  if (coords && /\b[1-8]\d{5}\b/.test(e.target.value)) {
+                    setCoords(null);
+                    setGeoMessage("");
+                  }
+                }}
                 placeholder={`House/flat, area, and 6-digit ${city} pincode (e.g. Koramangala 560034)`}
                 className="w-full px-3 py-2 bg-white border border-neutral-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-[#F25C05]"
                 required
@@ -430,6 +445,22 @@ export default function DeliveryAddressBar({
                   </option>
                 ))}
               </select>
+
+              {coords && (
+                <div className="flex items-center justify-between gap-2 text-[11px] text-green-800 bg-green-50 border border-green-200 rounded-lg px-2.5 py-1.5">
+                  <span>Using current GPS coordinates</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCoords(null);
+                      setGeoMessage("");
+                    }}
+                    className="font-semibold underline cursor-pointer"
+                  >
+                    Clear GPS
+                  </button>
+                </div>
+              )}
 
               <div className="flex gap-2">
                 <button

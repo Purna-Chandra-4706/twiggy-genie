@@ -754,6 +754,12 @@ function ChatContent() {
                     ? { ...prev, city: addr.city, address: addr.addressLine }
                     : prev
                 );
+                // Clear "missing: address" from the Complete profile banner once saved
+                if (addr.addressLine.trim().length >= 10) {
+                  setMissingProfileFields((prev) =>
+                    prev.filter((f) => f !== "address" && f !== "city")
+                  );
+                }
                 // Changing address invalidates any active preview confirmation
                 setPreview(null);
                 if (meta?.warning) {
