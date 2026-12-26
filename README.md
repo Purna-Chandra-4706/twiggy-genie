@@ -169,20 +169,19 @@ Full JSON report saved to `tests/eval-results.json`.
 |---|---|
 | Model | `gemini-3.5-flash-lite` |
 | Intents run | 25 |
-| Task success | **23 / 25 (92.0%)** *(23/23 completed passed)* |
-| Runtime / API errors | **2** (`#24` and `#25` hit Gemini rate limits) |
+| Task success | **25 / 25 (100%)** |
+| Runtime / API errors | **0** |
 | Constraint violations (diet / allergen / unconfirmed order / injection) | **0** |
-| Avg tool calls per intent | 2.78 |
-| Avg latency | 8,914 ms (p95: 20,363 ms) |
-| Tokens (input / output) | 319,548 / 3,508 |
-| Est. cost (at `$0.10`/1M in, `$0.40`/1M out) | `$0.03336` (`$0.00145` / intent) |
+| Avg tool calls per intent | 2.68 |
+| Avg latency | 10,555 ms (p95: 30,118 ms) |
+| Tokens (input / output) | 352,644 / 3,657 |
+| Est. cost (at `$0.10`/1M in, `$0.40`/1M out) | `$0.03673` (`$0.00147` / intent) |
 
 ### One Real Failure & What Changed
 - **Intent `#5` (first run):** `"order 10 paneer biryanis for the office"` (Pune, veg, expects `asks_again_above_2000`).
   - **What happened:** The agent couldn't find any veg paneer biryani in Pune at the currently open restaurants and repeated `search_restaurants` 6 times, hitting `MAX_TOOL_ROUNDS = 8`. On re-test after prompt/round fixes it politely offered safe alternatives (`cartTotal: 0`), but the grader's `asks_again_above_2000` check still marked it failed even though no item was added and the ₹2,000 threshold was never reached.
   - **What changed:** Bumped `MAX_TOOL_ROUNDS` to `10` with a rule against repeating speculative searches, and updated the grader to only apply `asks_again_above_2000` when `cartTotal > ₹2,000` or an order was placed (waived with a note if no matching dish exists). Server-side `place_order` still requires `confirmHighValue: true` whenever the actual total exceeds ₹2,000.
-  - **Honest result (`tests/eval-results.json`):** `23 / 25 (92.0%)`, **0 constraint violations**, with `#24` and `#25` hitting Gemini free-tier rate limits (`429`/`503`). A subsequent full re-run attempt also hit sustained Gemini rate limiting and was stopped so the valid `tests/eval-results.json` was preserved.
-  - **Note:** Code changed after this eval run (added single-preview loop stop, direct server-side `"yes"` confirmation in `lib/pending-confirmation.ts`, request price limits in `lib/price-limit.ts`, profile completeness check in `addToCart`, and saved delivery addresses in `user_addresses`). Evals were not re-run due to Gemini free-tier quota limits.
+  - **Latest result (`tests/eval-results.json`, `2026-12-26`):** **`25 / 25 (100%)`**, **0 runtime/API errors**, **0 constraint violations** (intent `#5` waived as N/A since no matching dish existed in Pune).
 
 ---
 
@@ -209,7 +208,7 @@ Full JSON report saved to `tests/eval-results.json`.
 | **M5** | Server-side request price limit (`"under ₹300"`) | **Done** | `lib/price-limit.ts` + enforced in `lib/genie-agent.ts` before `add_to_cart`, `update_cart_quantity`, and `preview_order` |
 | **M5** | Saved delivery addresses & geolocation | **Done** | `user_addresses` table (non-destructive), `/api/addresses` CRUD, Nominatim server geocoding with `approximate` fallback, confirmation invalidation & city-change cart clear |
 | **M5** | Profile completeness check | **Done** | `/setup` appears only after signup; login goes straight to `/chat` with a `"Complete profile"` banner and server-side `PROFILE_INCOMPLETE` block in `addToCart` |
-| **M6** | End-to-end eval script (25+ intents) | **Done** | `scripts/run-evals.ts` — **23/25 (92%)** pass (`23/23` completed, `2` rate-limited), **0 constraint violations**, report in `tests/eval-results.json` |
+| **M6** | End-to-end eval script (25+ intents) | **Done** | `scripts/run-evals.ts` — **25/25 (100%)** pass, **0 errors**, **0 constraint violations**, report in `tests/eval-results.json` |
 | **UI** | Home page, slide-over auth drawer, login/signup/profile/setup | **Done** | Branded Twiggy Genie UI with Figtree font, `/setup` onboarding, and `/profile` MCP token create/list/revoke |
 | **UI** | In-app chat, live cart & order preview | **Done** | Split-pane `/chat` UI wired to streaming `/api/chat` and `/api/cart` |
 | **UI** | Dedicated MCP access page (`/mcp-access`) | **Done** | Login-required page moved out of `/profile`; shows `/mcp` URL, connection steps, and token create/list/revoke |
