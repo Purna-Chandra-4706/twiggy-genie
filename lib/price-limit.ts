@@ -7,7 +7,7 @@
  */
 
 const CLEAR_LIMIT_RE =
-  /\b(?:no\s+(?:price|budget)\s+limit|remove\s+(?:price|budget)\s+limit|ignore\s+(?:price|budget)\s+limit|any\s+price)\b/i;
+  /\b(?:no\s+(?:price|budget)(?:\s+limit)?|remove\s+(?:price|budget)(?:\s+limit)?|ignore\s+(?:the\s+)?(?:price|budget)(?:\s+limit)?|any\s+price|no\s+limit|budget\s+is\s+(?:not\s+an?\s+issue|fine|okay|ok|no\s+problem)|doesn'?t\s+matter|don'?t\s+worry(?:\s+about\s+(?:the\s+)?(?:budget|price|limit|cost))?|no\s+problem|no\s+worries|it'?s?\s+(?:fine|okay|ok)\s+(?:to\s+go\s+over|if\s+it'?s?\s+more)|okay?\s+with\s+(?:a\s+)?higher|go\s+above\s+(?:the\s+)?(?:budget|limit)|skip\s+(?:the\s+)?(?:budget|limit)|without\s+(?:a\s+)?(?:budget|limit))\b/i;
 
 const PRICE_LIMIT_RE =
   /\b(?:under|below|max(?:imum)?|at\s+most|within|less\s+than|up\s*to|upto|budget(?:\s+of|\s+is)?)\s*(?:₹|rs\.?|inr)?\s*(\d{2,6}(?:\.\d{1,2})?)\b(?!\s*(?:min|mins|minute|minutes|hr|hrs|hour|hours|sec|secs|km|g|gm|gms|kg|ml|l|%|percent|star|stars))/i;
@@ -43,9 +43,9 @@ export function extractActivePriceLimitFromHistory(
   for (let i = messages.length - 1; i >= 0; i--) {
     const msg = messages[i];
     if (msg.role !== "user") continue;
-    if (CLEAR_LIMIT_RE.test(msg.content)) return null;
     const limit = extractRequestPriceLimit(msg.content);
     if (limit !== null) return limit;
+    if (CLEAR_LIMIT_RE.test(msg.content)) return null;
   }
   return null;
 }

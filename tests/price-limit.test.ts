@@ -56,14 +56,24 @@ describe("extractActivePriceLimitFromHistory", () => {
     );
   });
 
-  it("clears when user explicitly removes the limit", () => {
-    assert.equal(
-      extractActivePriceLimitFromHistory([
-        { role: "user", content: "under ₹300" },
-        { role: "assistant", content: "Options..." },
-        { role: "user", content: "no budget limit" },
-      ]),
-      null
-    );
+  it("clears when user explicitly removes or waives the limit", () => {
+    for (const waiver of [
+      "no budget limit",
+      "any price",
+      "no problem its sharing so dont worry",
+      "don't worry about the budget",
+      "ignore budget",
+      "no worries",
+    ]) {
+      assert.equal(
+        extractActivePriceLimitFromHistory([
+          { role: "user", content: "under ₹250" },
+          { role: "assistant", content: "Total ₹684 exceeds your ₹250 limit." },
+          { role: "user", content: waiver },
+        ]),
+        null,
+        `Expected null for waiver "${waiver}"`
+      );
+    }
   });
 });
