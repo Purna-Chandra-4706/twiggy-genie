@@ -8,7 +8,8 @@ All safety rules run in server code: diet/allergen blocks, IST open hours, promp
 Includes `/setup`, `/profile` (MCP tokens), `/chat` (streaming, live cart, saved addresses), and `/orders` (history, tracking, cancel).
 
 ### Live Link
-> **Live URL:** _`<add your Vercel URL after deployment>`_
+> **Live URL:** https://twiggy-genie-five-eta.vercel.app/
+> **MCP Endpoint:** `https://twiggy-genie-five-eta.vercel.app/mcp`
 
 ### Demo Login
 Use this pre-configured demo account (synthetic email, complete profile):
