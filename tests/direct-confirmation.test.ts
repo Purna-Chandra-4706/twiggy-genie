@@ -126,7 +126,11 @@ describe("Direct server-side confirmation flow (E2E DB)", () => {
       );
       assert.equal(yesRes.handled, true);
       if (yesRes.handled) {
-        assert.match(yesRes.reply, /ord_/);
+        assert.ok(
+          yesRes.order && typeof yesRes.order === "object" && "id" in yesRes.order &&
+            String((yesRes.order as { id: unknown }).id).startsWith("ord_")
+        );
+        assert.doesNotMatch(yesRes.reply, /ord_/);
         assert.match(yesRes.reply, /PLACED/);
         assert.match(yesRes.reply, /ETA/i);
         assert.equal(yesRes.toolCalls[0]?.name, "place_order");
@@ -249,7 +253,7 @@ describe("Direct server-side confirmation flow (E2E DB)", () => {
       );
       assert.equal(hvSecondYes.handled, true);
       if (hvSecondYes.handled) {
-        assert.match(hvSecondYes.reply, /ord_/);
+        assert.doesNotMatch(hvSecondYes.reply, /ord_/);
         assert.match(hvSecondYes.reply, /PLACED/);
       }
       hvOrders = await db.select().from(orders).where(eq(orders.userId, u2.id));

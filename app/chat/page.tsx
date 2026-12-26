@@ -1364,7 +1364,7 @@ function ChatContent() {
               {orderSuccess && (
                 <div className="mt-4 px-3.5 py-3 rounded-xl bg-green-50 border border-green-200 text-green-900 text-xs space-y-1">
                   <p className="font-bold">
-                    Order placed! ({orderSuccess.id}) · ₹{orderSuccess.total}
+                    Order placed! · ₹{orderSuccess.total}
                   </p>
                   <p>
                     Please check your delivery address once:{" "}

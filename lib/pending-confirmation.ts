@@ -318,7 +318,6 @@ export async function tryDirectServerConfirmation(
 
     const reply = [
       `Order placed! Your order is confirmed.`,
-      `- **Order ID:** \`${order.id}\``,
       `- **Status:** **${order.status}**`,
       `- **Total:** ₹${order.total}`,
       ...(order.etaMinutes ? [`- **ETA:** ~${order.etaMinutes} min`] : []),
